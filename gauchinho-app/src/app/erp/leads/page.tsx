@@ -1,3 +1,4 @@
+import { AtalhoReguaWhatsapp } from "@/components/erp/atalho-regua-whatsapp";
 import { Suspense } from "react";
 
 import { getCurrentTenantContext } from "@/lib/tenant/context";
@@ -71,6 +72,7 @@ export default async function ErpLeadsPage({
 
   return (
     <Suspense fallback={<div className="p-8 text-center text-slate-500 font-semibold">Carregando CRM / Leads...</div>}>
+      <AtalhoReguaWhatsapp publico="leads" />
       <ErpLeadsView
         initialLeads={leads}
         consultores={srds}

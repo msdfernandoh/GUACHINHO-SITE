@@ -1,5 +1,18 @@
 # ARQUITETURA MASTER SAAS MULTIEMPRESA — GAUCHINHO SITE
 
+### Régua de disparo WhatsApp do ERP (29/11/2026)
+
+WhatsApp reúne Contas e instâncias, Templates e Régua de disparo. A operação
+local seleciona instância, consultor ou carteira completa e usa Leads,
+Meus contatos, Boletos, Extrato de Clientes e Contemplações. Cada origem lê
+os cadastros da empresa ativa. O envio usa templates aprovados na conta
+Meta, autorização registrada e reserva idempotente. A resposta de leads
+e contatos pode incluir imagem ou vídeo na janela de atendimento. Os PDFs
+do boleto e do extrato e a imagem da contemplação seguem no template de
+serviço. A publicação e a homologação com a Meta estão pendentes.
+Relatório em `docs/relatorios-fases/WHATSAPP-REGUA-INTELIGENTE-2026-11-29.md`.
+
+
 ### Nova contratação pelo ERP (26/11/2026)
 
 A fila de Contratações oferece Nova contratação, com busca paginada de cliente

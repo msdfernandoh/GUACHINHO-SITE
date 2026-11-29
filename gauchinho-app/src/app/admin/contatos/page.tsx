@@ -1,6 +1,7 @@
 import { listMyContactFilterOptions, listMyContacts } from "./actions";
 import { requireStaffAdmin } from "@/lib/auth/require-staff-admin";
 import ContactsClient from "./ui";
+import { AtalhoReguaWhatsapp } from "@/components/erp/atalho-regua-whatsapp";
 
 export const dynamic = "force-dynamic";
 export default async function ContactsPage({
@@ -21,5 +22,8 @@ export default async function ContactsPage({
     listMyContacts(filters),
     listMyContactFilterOptions(),
   ]);
-  return <ContactsClient key={`${result.page}:${filters.empresa ?? ""}:${filters.profissao ?? ""}:${filters.tag ?? ""}`} initialContacts={result.contacts as never[]} total={result.total} page={result.page} pageSize={result.pageSize} filters={filters} filterOptions={filterOptions} />;
+  return <>
+    <AtalhoReguaWhatsapp publico="contatos" />
+    <ContactsClient key={`${result.page}:${filters.empresa ?? ""}:${filters.profissao ?? ""}:${filters.tag ?? ""}`} initialContacts={result.contacts as never[]} total={result.total} page={result.page} pageSize={result.pageSize} filters={filters} filterOptions={filterOptions} />
+  </>;
 }

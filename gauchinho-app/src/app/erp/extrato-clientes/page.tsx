@@ -1,3 +1,4 @@
+import { AtalhoReguaWhatsapp } from "@/components/erp/atalho-regua-whatsapp";
 import Link from "next/link";
 import { FileText, Search } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
@@ -48,6 +49,7 @@ export default async function ExtratosPage({ searchParams }: { searchParams: Pro
         </div>
       </section>
 
+      <AtalhoReguaWhatsapp publico="extratos" />
       <form className="grid gap-3 rounded-2xl border bg-white p-4 md:grid-cols-[1fr_auto_auto_auto] md:items-end">
         <label className="text-sm font-semibold">Cliente, grupo ou cota
           <span className="mt-1 flex items-center gap-2 rounded-lg border px-3"><Search size={16} className="text-slate-400" /><input name="busca" defaultValue={busca} placeholder="Nome, grupo ou cota" className="w-full py-3 outline-none" /></span>

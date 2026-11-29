@@ -22,7 +22,13 @@ type Msg = {
         body?: string;
     };
     timestamp?: string;
+    image?: AnexoMeta;
+    audio?: AnexoMeta;
+    video?: AnexoMeta;
+    document?: AnexoMeta;
 };
+type AnexoMeta = { id?: string; caption?: string };
+
 type Valor = {
     metadata?: {
         phone_number_id?: string;
@@ -112,7 +118,23 @@ export async function POST(request: NextRequest) {
                         if (!m.id || !(direcao === "recebida" ? m.from : m.to))
                             continue;
                         const contato = direcao === "recebida" ? m.from! : m.to!;
-                        const { error } = await db.from("whatsapp_mensagens").upsert({ empresa_id: i.empresa_id, instancia_id: i.id, direcao, wa_message_id: m.id, contato_numero: contato, contato_nome: v.contacts?.find(c => c.wa_id === contato)?.profile?.name || null, tipo: m.type || "text", conteudo: m.text?.body || null, status: direcao === "recebida" ? "received" : "sent" }, { onConflict: "wa_message_id", ignoreDuplicates: true });
+                        const tipo = m.type || "text";
+                        const anexo = tipo === "image" || tipo === "audio" || tipo === "video" || tipo === "document"
+                            ? m[tipo] : undefined;
+                        const ms = Number(m.timestamp) * 1000;
+                        const dataMeta = Number.isFinite(ms) && ms > 0 && ms <= Date.now()
+                            ? new Date(ms).toISOString() : null;
+                        const payload = {
+                            ...(anexo?.id && /^\d{5,40}$/.test(anexo.id) ? { midia_id: anexo.id } : {}),
+                            ...(dataMeta ? { mensagem_meta_em: dataMeta } : {}),
+                        };
+                        const { error } = await db.from("whatsapp_mensagens").upsert({
+                            empresa_id: i.empresa_id, instancia_id: i.id, direcao, wa_message_id: m.id,
+                            contato_numero: contato, contato_nome: v.contacts?.find(c => c.wa_id === contato)?.profile?.name || null,
+                            tipo, conteudo: m.text?.body || anexo?.caption || null,
+                            status: direcao === "recebida" ? "received" : "sent", payload,
+                            ...(dataMeta ? { criada_em: dataMeta } : {}),
+                        }, { onConflict: "wa_message_id", ignoreDuplicates: true });
                         if (error)
                             throw new Error("persist");
                         // "SAIR"/"PARAR": a pessoa sai de todos os envios automáticos da empresa.

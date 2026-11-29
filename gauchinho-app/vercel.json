@@ -5,6 +5,10 @@
   "framework": "nextjs",
   "crons": [
     {
+      "path": "/api/cron/whatsapp-reguas",
+      "schedule": "* * * * *"
+    },
+    {
       "path": "/api/cron/indices-financeiros",
       "schedule": "0 11 1 * *"
     },

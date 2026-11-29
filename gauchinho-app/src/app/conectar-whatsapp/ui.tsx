@@ -66,20 +66,25 @@ export default function ConectarClient({ token, instancia, meta, retorno }: {
             return;
         }
         if (["FINISH", "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING", "FINISH_ONLY_WABA"].includes(d.event)) {
-            eventRef.current = d.data || {};
+            const anterior = eventRef.current;
+            const waba = d.data?.waba_id ?? anterior.waba_id;
+            eventRef.current = {
+                waba_id: waba,
+                phone_number_id: d.data?.phone_number_id ?? (anterior.waba_id === waba ? anterior.phone_number_id : undefined),
+            };
         }
     }
     catch { } }; window.addEventListener("message", listener); return () => window.removeEventListener("message", listener); }, []);
     async function concluir(code: string) { try {
         const deadline = Date.now() + 12000;
-        while (!eventRef.current.phone_number_id && !erroRef.current && Date.now() < deadline && alive.current)
+        while ((!eventRef.current.phone_number_id || !eventRef.current.waba_id) && !erroRef.current && Date.now() < deadline && alive.current)
             await new Promise(r => setTimeout(r, 100));
         if (!alive.current)
             return;
         if (erroRef.current)
             throw new Error(erroRef.current);
-        if (!eventRef.current.phone_number_id || !eventRef.current.waba_id)
-            throw new Error("A Meta não retornou os identificadores do número. Reabra pelo ERP e conclua todas as etapas.");
+        if (!eventRef.current.waba_id)
+            throw new Error("A Meta retornou o código de autorização, mas a confirmação da conta do WhatsApp não chegou ao ERP. Abra uma nova tentativa e confirme a conexão na janela da Meta.");
         const res = await fetch("/api/erp/whatsapp/conectar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ t: token, instancia_id: instancia.id, code, ...eventRef.current }) });
         const j = await res.json();
         if (!res.ok)

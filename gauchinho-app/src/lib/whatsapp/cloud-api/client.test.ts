@@ -4,6 +4,21 @@ const app={id:"app",appId:"123456",appSecret:"fixture-secret",configId:"654321",
 const fetchMock=vi.fn();beforeEach(()=>{fetchMock.mockReset();vi.stubGlobal("fetch",fetchMock);});afterEach(()=>vi.unstubAllGlobals());
 const response=(j:object,status=200)=>new Response(JSON.stringify(j),{status,headers:{"Content-Type":"application/json"}});
 describe("cliente oficial Meta",()=>{
+ it("recupera o identificador pelo número cadastrado na conta autorizada", async () => {
+    const telefone = { id: "777777", display_phone_number: "+55 66 99955-4703" };
+    fetchMock.mockResolvedValue(response({
+        data: [telefone, { id: "888888", display_phone_number: "+55 66 99955-4704" }],
+    }));
+    await expect(validarAtivos(app, "555555", undefined, "fixture-token", "+5566999554703"))
+        .resolves.toEqual(telefone);
+ });
+ it("recusa a recuperação quando há mais de um número correspondente", async () => {
+    fetchMock.mockResolvedValue(response({
+        data: ["777777", "888888"].map(id => ({ id, display_phone_number: "+5566999554703" })),
+    }));
+    await expect(validarAtivos(app, "555555", undefined, "fixture-token", "+5566999554703"))
+        .rejects.toThrow("número único");
+ });
  it("assina a WABA pelo endpoint subscribed_apps",async()=>{fetchMock.mockResolvedValue(response({success:true}));await assinarWaba(app,"555555","fixture-token");expect(fetchMock.mock.calls[0][0]).toBe("https://graph.facebook.com/v26.0/555555/subscribed_apps");expect(fetchMock.mock.calls[0][1].method).toBe("POST");});
  it("coexistência sincroniza estado e histórico na ordem, sem register",async()=>{fetchMock.mockImplementation(async()=>response({success:true}));await sincronizarCoexistencia(app,"777777","fixture-token");expect(fetchMock.mock.calls.map(c=>[c[0],JSON.parse(c[1].body).sync_type])).toEqual([["https://graph.facebook.com/v26.0/777777/smb_app_data","smb_app_state_sync"],["https://graph.facebook.com/v26.0/777777/smb_app_data","history"]]);expect(fetchMock.mock.calls.some(c=>c[0].includes("register"))).toBe(false);});
  it("não ecoa tokens ou mensagens do erro da Meta",async()=>{fetchMock.mockResolvedValue(response({error:{code:190,message:"fixture-secret fixture-token"}},401));await expect(assinarWaba(app,"555555","fixture-token")).rejects.toThrow("código 190");try{await assinarWaba(app,"555555","fixture-token");}catch(e){expect(String(e)).not.toContain("fixture-secret");expect(String(e)).not.toContain("fixture-token");}});

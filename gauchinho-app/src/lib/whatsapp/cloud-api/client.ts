@@ -1,5 +1,6 @@
 import "server-only";
 import { graphBase, type MetaAppConfig } from "./config";
+import { metaId, numerosConferem } from "./validation";
 // Erros da Meta podem ecoar credenciais. Expor apenas código/subcódigo, nunca payload bruto.
 export async function graph<T>(app: MetaAppConfig, path: string, token: string, body?: object): Promise<T> {
     const res = await fetch(graphBase(app) + "/" + path, { method: body ? "POST" : "GET", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}), cache: "no-store", signal: AbortSignal.timeout(20000) });
@@ -19,14 +20,21 @@ export type TelefoneMeta = {
     verified_name?: string;
     quality_rating?: string;
 };
-export async function validarAtivos(app: MetaAppConfig, waba: string, phone: string, token: string) {
+export async function validarAtivos(app: MetaAppConfig, waba: string, phone: string | undefined, token: string, numeroEsperado?: string | null) {
     const dados = await graph<{
         data: TelefoneMeta[];
+        paging?: { next?: string };
     }>(app, waba + "/phone_numbers?fields=id,display_phone_number,verified_name&limit=100", token);
     // Só aceitar ID comprovadamente pertencente à WABA autorizada. Não seguir URLs arbitrárias.
-    const telefone = dados.data?.find(p => p.id === phone);
-    if (!telefone?.display_phone_number)
-        throw new Error("Número não encontrado na WABA informada. Confira os IDs na Meta.");
+    const telefones = dados.data ?? [];
+    const candidatos = phone
+        ? telefones.filter(p => p.id === phone)
+        : telefones.filter(p => numerosConferem(numeroEsperado ?? null, p.display_phone_number));
+    const telefone = candidatos.length === 1 ? candidatos[0] : undefined;
+    if (!telefone?.display_phone_number || !metaId.safeParse(telefone.id).success || (!phone && dados.paging?.next))
+        throw new Error(phone
+            ? "Número não encontrado na WABA informada. Confira os IDs na Meta."
+            : "A Meta não confirmou um número único para este cadastro na conta WhatsApp autorizada.");
     return telefone;
 }
 export async function assinarWaba(app: MetaAppConfig, waba: string, token: string) { const r = await graph<{

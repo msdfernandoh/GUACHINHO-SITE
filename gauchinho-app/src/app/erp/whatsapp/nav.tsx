@@ -2,12 +2,13 @@ import Link from "next/link";
 import { MessageCircle } from "lucide-react";
 
 /** Abas do módulo WhatsApp; mantém a instância escolhida entre as telas. */
-export default function WhatsappNav({ atual, instanciaId }: { atual: "conversas" | "templates" | "envios"; instanciaId?: string }) {
+export default function WhatsappNav({ atual, instanciaId, mostrarRegua = false }: { atual: "conversas" | "templates" | "envios"; instanciaId?: string; mostrarRegua?: boolean }) {
   const q = instanciaId ? "?instancia_id=" + instanciaId : "";
   const abas = [
-    { id: "conversas", rotulo: "Conexão e conversas", href: "/erp/whatsapp" + q },
+    { id: "conversas", rotulo: "Contas e instâncias", href: "/erp/whatsapp" + q },
     { id: "templates", rotulo: "Templates", href: "/erp/whatsapp/templates" + q },
     { id: "envios", rotulo: "Envios automáticos", href: "/erp/whatsapp/envios" + q },
+    ...(mostrarRegua ? [{ id: "regua", rotulo: "Régua de disparo", href: "/erp/whatsapp/atendimento/reguas" }] : []),
   ];
   return (
     <div className="mx-auto mb-6 max-w-5xl space-y-4 text-slate-950">

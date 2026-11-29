@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireErpRouteAccess } from "@/lib/erp/erp-acesso-server";
 import { listarInstancias } from "@/lib/whatsapp/cloud-api/conexoes";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -26,5 +27,9 @@ export default async function ErpWhatsappPage({ searchParams }: {
         else
             mensagens = r.data as MensagemView[];
     }
-    return <><WhatsappNav atual="conversas" instanciaId={selecionada?.id}/><WhatsappClient instancias={instancias} selecionadaId={selecionada?.id || ""} mensagens={mensagens} erroHistorico={erro}/></>;
+    const gestor = ["admin_empresa", "super_admin"].includes(access.vinculo.papel?.codigo || "") || access.permissoes.has("gerenciar_usuarios");
+    const proprios = access.vinculo.leads_apenas_proprios ?? access.usuario.leads_apenas_proprios;
+    const atendimento = await createAdminClient().from("whatsapp_conversas").select("id", { head: true }).eq("empresa_id", empresa).limit(1);
+    return <><WhatsappNav atual="conversas" instanciaId={selecionada?.id} mostrarRegua={gestor && !proprios && !atendimento.error}/>
+        {!atendimento.error && <div className="mx-auto mb-4 max-w-5xl"><Link href="/erp/whatsapp/atendimento" className="text-emerald-700 hover:underline">Caixa de atendimento</Link></div>}<WhatsappClient instancias={instancias} selecionadaId={selecionada?.id || ""} mensagens={mensagens} erroHistorico={erro}/></>;
 }
