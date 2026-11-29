@@ -1,5 +1,9 @@
 # ARQUITETURA MASTER SAAS MULTIEMPRESA — GAUCHINHO SITE
 
+### WhatsApp: troca OAuth no formato form-urlencoded (29/11/2026, noite)
+
+Troca do código sem Bearer e sem JSON; ver WHATSAPP-OAUTH-36008-2026-11-29.md.
+
 ### WhatsApp: envio imediato do código OAuth (29/11/2026)
 
 O ERP envia o código do Embedded Signup assim que o SDK o entrega. O

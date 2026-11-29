@@ -44,7 +44,7 @@ export async function POST(request: Request) {
             throw new Error("Instância indisponível para conexão.");
         tentativa = instancia;
         const { access_token, expires_in } = await trocarCodePorToken(b.code, app).catch((erro: unknown) => {
-            if (erro instanceof Error && erro.message.includes("(código 100, subcódigo 36008)")) {
+            if (erro instanceof Error && /\(código 100, subcódigo 36008[,)]/.test(erro.message)) {
                 throw new Error("A Meta recusou o código de autorização (100/36008). Confira o domínio e a URI de redirecionamento do Facebook Login for Business antes de iniciar uma nova conexão.");
             }
             throw erro;

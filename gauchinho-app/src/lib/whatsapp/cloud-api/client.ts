@@ -9,11 +9,19 @@ export async function graph<T>(app: MetaAppConfig, path: string, token: string, 
         throw new Error("Meta: falha na operação (código " + (Number(json.error?.code) || res.status) + ", subcódigo " + (Number(json.error?.error_subcode) || 0) + "). Confira token, permissões e ativos no painel da Meta.");
     return json as T;
 }
-export async function trocarCodePorToken(code: string, app: MetaAppConfig) { if (!app.appId || !app.appSecret || !app.configId)
-    throw new Error("App da Meta incompleto no SaaS."); return graph<{
-    access_token: string;
-    expires_in?: number;
-}>(app, "oauth/access_token", app.appId + "|" + app.appSecret, { client_id: app.appId, client_secret: app.appSecret, code }); }
+// Troca no formato da documentação (client_id, client_secret, code, sem redirect_uri),
+// enviada como POST form-urlencoded: credenciais só no corpo, nunca na URL nem em logs.
+export async function trocarCodePorToken(code: string, app: MetaAppConfig): Promise<{ access_token: string; expires_in?: number }> {
+    if (!app.appId || !app.appSecret || !app.configId)
+        throw new Error("App da Meta incompleto no SaaS.");
+    const res = await fetch(graphBase(app) + "/oauth/access_token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: app.appId, client_secret: app.appSecret, code }).toString(), cache: "no-store", signal: AbortSignal.timeout(20000) });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok || json.error) {
+        const trace = typeof json.error?.fbtrace_id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(json.error.fbtrace_id) ? ", fbtrace " + json.error.fbtrace_id : "";
+        throw new Error("Meta: falha na operação (código " + (Number(json.error?.code) || res.status) + ", subcódigo " + (Number(json.error?.error_subcode) || 0) + trace + "). Confira token, permissões e ativos no painel da Meta.");
+    }
+    return json;
+}
 export type TelefoneMeta = {
     id: string;
     display_phone_number: string;
