@@ -76,9 +76,6 @@ export default function ConectarClient({ token, instancia, meta, retorno }: {
     }
     catch { } }; window.addEventListener("message", listener); return () => window.removeEventListener("message", listener); }, []);
     async function concluir(code: string) { try {
-        const deadline = Date.now() + 12000;
-        while ((!eventRef.current.phone_number_id || !eventRef.current.waba_id) && !erroRef.current && Date.now() < deadline && alive.current)
-            await new Promise(r => setTimeout(r, 100));
         if (!alive.current)
             return;
         if (erroRef.current)

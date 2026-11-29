@@ -1,5 +1,13 @@
 # ARQUITETURA MASTER SAAS MULTIEMPRESA — GAUCHINHO SITE
 
+### WhatsApp: envio imediato do código OAuth (29/11/2026)
+
+O ERP envia o código do Embedded Signup assim que o SDK o entrega. O
+servidor recupera a conta pelo token quando necessário e identifica a
+recusa OAuth 100/36008 durante a troca. Relatório em
+docs/relatorios-fases/WHATSAPP-OAUTH-36008-2026-11-29.md.
+
+
 ### WhatsApp: recuperação da conta após o código da Meta (29/11/2026)
 
 O domínio central conclui o Embedded Signup mesmo se o navegador receber

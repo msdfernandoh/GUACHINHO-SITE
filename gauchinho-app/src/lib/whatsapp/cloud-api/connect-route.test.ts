@@ -13,6 +13,14 @@ let instancia:Record<string,unknown>;
 beforeEach(()=>{vi.clearAllMocks();instancia={id,empresa_id:empresa,revisao:1,status:"aguardando_conexao",coexistencia:true,modelo:{ativo:true,modo:"coexistencia"}};m.link.mockImplementation(async()=>({instancia,app:{id:"app"},claims:{usuario_id:usuario,jti:"tentativa"}}));m.code.mockResolvedValue({access_token:"fixture-token"});m.assets.mockResolvedValue({display_phone_number:"+5566999991234",verified_name:"Teste"});m.sub.mockResolvedValue(undefined);m.sync.mockResolvedValue(undefined);m.save.mockResolvedValue(null);m.from.mockImplementation(()=>{const chain={update:m.update,eq:vi.fn(),is:vi.fn(),gt:vi.fn(),neq:vi.fn(),select:vi.fn(),then:(r:(x:object)=>unknown)=>r({data:[{id:"tentativa"}],error:null})};for(const f of [m.update,chain.eq,chain.is,chain.gt,chain.neq,chain.select])f.mockReturnValue(chain);return chain;});});
 const request=()=>new Request("https://admin.example/api/erp/whatsapp/conectar",{method:"POST",body:JSON.stringify({t:"fixture-signed",instancia_id:id,code:"fixture-code",waba_id:"555555",phone_number_id:"777777"})});
 describe("conclusão da conexão",()=>{
+ it("identifica o erro 36008 durante a troca e não avança ao vínculo",async()=>{
+    m.code.mockRejectedValue(new Error("Meta: falha na operação (código 100, subcódigo 36008)."));
+    const resposta=await POST(request());
+    expect(resposta.status).toBe(400);
+    expect((await resposta.json()).error).toContain("URI de redirecionamento");
+    expect(m.assets).not.toHaveBeenCalled();
+    expect(m.save).not.toHaveBeenCalled();
+ });
  it("conclui pelo servidor quando o navegador recebe somente o código",async()=>{
     instancia.numero_celular="+5566999991234";
     m.conta.mockResolvedValue({waba:"555555",phone:{id:"777777",display_phone_number:"+5566999991234"}});
