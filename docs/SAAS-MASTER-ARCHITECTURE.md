@@ -6,7 +6,7 @@ Troca do código sem Bearer e sem JSON; ver WHATSAPP-OAUTH-36008-2026-11-29.md.
 
 ### WhatsApp: envio imediato do código OAuth (29/11/2026)
 
-O ERP envia o código do Embedded Signup assim que o SDK o entrega. O
+A troca usa POST form-urlencoded com as credenciais no corpo. O erro 36008 inclui a referência Meta quando disponível. O ERP envia o código do Embedded Signup assim que o SDK o entrega. O
 servidor recupera a conta pelo token quando necessário e identifica a
 recusa OAuth 100/36008 durante a troca. Relatório em
 docs/relatorios-fases/WHATSAPP-OAUTH-36008-2026-11-29.md.

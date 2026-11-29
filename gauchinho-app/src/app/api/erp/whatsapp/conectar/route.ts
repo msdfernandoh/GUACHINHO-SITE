@@ -45,7 +45,8 @@ export async function POST(request: Request) {
         tentativa = instancia;
         const { access_token, expires_in } = await trocarCodePorToken(b.code, app).catch((erro: unknown) => {
             if (erro instanceof Error && /\(código 100, subcódigo 36008[,)]/.test(erro.message)) {
-                throw new Error("A Meta recusou o código de autorização (100/36008). Confira o domínio e a URI de redirecionamento do Facebook Login for Business antes de iniciar uma nova conexão.");
+                const trace = erro.message.match(/, fbtrace ([A-Za-z0-9_-]{1,64})\)/)?.[1];
+                throw new Error("A Meta recusou o código de autorização (100/36008). Confira o domínio e a URI de redirecionamento do Facebook Login for Business antes de iniciar uma nova conexão." + (trace ? " Referência Meta: " + trace : ""));
             }
             throw erro;
         });

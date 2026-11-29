@@ -14,10 +14,12 @@ beforeEach(()=>{vi.clearAllMocks();instancia={id,empresa_id:empresa,revisao:1,st
 const request=()=>new Request("https://admin.example/api/erp/whatsapp/conectar",{method:"POST",body:JSON.stringify({t:"fixture-signed",instancia_id:id,code:"fixture-code",waba_id:"555555",phone_number_id:"777777"})});
 describe("conclusão da conexão",()=>{
  it("identifica o erro 36008 durante a troca e não avança ao vínculo",async()=>{
-    m.code.mockRejectedValue(new Error("Meta: falha na operação (código 100, subcódigo 36008)."));
+    m.code.mockRejectedValue(new Error("Meta: falha na operação (código 100, subcódigo 36008, fbtrace Trace_123)."));
     const resposta=await POST(request());
     expect(resposta.status).toBe(400);
-    expect((await resposta.json()).error).toContain("URI de redirecionamento");
+    const { error } = await resposta.json();
+    expect(error).toContain("URI de redirecionamento");
+    expect(error).toContain("Referência Meta: Trace_123");
     expect(m.assets).not.toHaveBeenCalled();
     expect(m.save).not.toHaveBeenCalled();
  });
