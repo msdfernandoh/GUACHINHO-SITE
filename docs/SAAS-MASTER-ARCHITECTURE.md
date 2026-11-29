@@ -1,5 +1,14 @@
 # ARQUITETURA MASTER SAAS MULTIEMPRESA — GAUCHINHO SITE
 
+### WhatsApp: recuperação da conta após o código da Meta (29/11/2026)
+
+O domínio central conclui o Embedded Signup mesmo se o navegador receber
+apenas o código de autorização. O servidor valida o app e localiza a
+conta autorizada pelo token e pelo número esperado da instância. A
+conexão exige uma correspondência única. Relatório em
+docs/relatorios-fases/WHATSAPP-RECUPERACAO-CONTA-META-2026-11-29.md.
+
+
 ### Régua de disparo WhatsApp do ERP (29/11/2026)
 
 WhatsApp reúne Contas e instâncias, Templates e Régua de disparo. A operação

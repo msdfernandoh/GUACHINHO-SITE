@@ -20,11 +20,14 @@ export type TelefoneMeta = {
     verified_name?: string;
     quality_rating?: string;
 };
-export async function validarAtivos(app: MetaAppConfig, waba: string, phone: string | undefined, token: string, numeroEsperado?: string | null) {
-    const dados = await graph<{
+function listarTelefonesMeta(app: MetaAppConfig, waba: string, token: string) {
+    return graph<{
         data: TelefoneMeta[];
         paging?: { next?: string };
     }>(app, waba + "/phone_numbers?fields=id,display_phone_number,verified_name&limit=100", token);
+}
+export async function validarAtivos(app: MetaAppConfig, waba: string, phone: string | undefined, token: string, numeroEsperado?: string | null) {
+    const dados = await listarTelefonesMeta(app, waba, token);
     // Só aceitar ID comprovadamente pertencente à WABA autorizada. Não seguir URLs arbitrárias.
     const telefones = dados.data ?? [];
     const candidatos = phone
@@ -36,6 +39,32 @@ export async function validarAtivos(app: MetaAppConfig, waba: string, phone: str
             ? "Número não encontrado na WABA informada. Confira os IDs na Meta."
             : "A Meta não confirmou um número único para este cadastro na conta WhatsApp autorizada.");
     return telefone;
+}
+export async function confirmarContaPeloToken(app: MetaAppConfig, token: string, esperado: string | null, phoneId?: string) {
+    if (!esperado) throw new Error("Cadastre o número esperado da instância antes de conectar.");
+    const { data } = await graph<{
+        data?: { is_valid?: boolean; app_id?: string | number; granular_scopes?: { scope?: string; target_ids?: string[] }[] };
+    }>(app, "debug_token?input_token=" + encodeURIComponent(token), app.appId + "|" + app.appSecret);
+    if (!data?.is_valid || String(data.app_id) !== app.appId)
+        throw new Error("A Meta não confirmou a autorização para o app desta instância.");
+    const contas = [...new Set((data.granular_scopes ?? [])
+        .filter(p => p.scope === "whatsapp_business_management")
+        .flatMap(p => p.target_ids ?? [])
+        .filter(id => metaId.safeParse(id).success))];
+    if (!contas.length || contas.length > 20)
+        throw new Error("A autorização não identificou a conta WhatsApp. Confirme a conta e o número no painel da Meta.");
+    const resultados = await Promise.all(contas.map(async waba => {
+        const lista = await listarTelefonesMeta(app, waba, token);
+        if (lista.paging?.next)
+            throw new Error("A Meta não confirmou um número único entre as contas autorizadas.");
+        return (lista.data ?? []).filter(p => numerosConferem(esperado, p.display_phone_number))
+            .map(phone => ({ waba, phone }));
+    }));
+    const candidatos = resultados.flat();
+    if (candidatos.length !== 1 || !metaId.safeParse(candidatos[0].phone.id).success ||
+        (phoneId && candidatos[0].phone.id !== phoneId))
+        throw new Error("A Meta não confirmou um número único que corresponda ao cadastro desta instância.");
+    return candidatos[0];
 }
 export async function assinarWaba(app: MetaAppConfig, waba: string, token: string) { const r = await graph<{
     success: boolean;

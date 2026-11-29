@@ -83,8 +83,6 @@ export default function ConectarClient({ token, instancia, meta, retorno }: {
             return;
         if (erroRef.current)
             throw new Error(erroRef.current);
-        if (!eventRef.current.waba_id)
-            throw new Error("A Meta retornou o código de autorização, mas a confirmação da conta do WhatsApp não chegou ao ERP. Abra uma nova tentativa e confirme a conexão na janela da Meta.");
         const res = await fetch("/api/erp/whatsapp/conectar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ t: token, instancia_id: instancia.id, code, ...eventRef.current }) });
         const j = await res.json();
         if (!res.ok)

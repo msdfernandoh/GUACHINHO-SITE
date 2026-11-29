@@ -1,9 +1,23 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from "vitest";
-import {assinarWaba,sincronizarCoexistencia,trocarCodePorToken,validarAtivos} from "./client";
+import {assinarWaba,confirmarContaPeloToken,sincronizarCoexistencia,trocarCodePorToken,validarAtivos} from "./client";
 const app={id:"app",appId:"123456",appSecret:"fixture-secret",configId:"654321",graphVersion:"v26.0",verifyToken:"fixture-verify",origem:"https://admin.example"};
 const fetchMock=vi.fn();beforeEach(()=>{fetchMock.mockReset();vi.stubGlobal("fetch",fetchMock);});afterEach(()=>vi.unstubAllGlobals());
 const response=(j:object,status=200)=>new Response(JSON.stringify(j),{status,headers:{"Content-Type":"application/json"}});
 describe("cliente oficial Meta",()=>{
+ it("recupera a conta autorizada pelo token e pelo número da instância", async () => {
+    const telefone = { id: "777777", display_phone_number: "+55 66 99955-4703" };
+    fetchMock.mockResolvedValueOnce(response({data:{is_valid:true,app_id:app.appId,granular_scopes:[
+        {scope:"whatsapp_business_management",target_ids:["555555","666666"]},
+        {scope:"business_management",target_ids:["999999"]},
+    ]}})).mockResolvedValueOnce(response({data:[telefone]})).mockResolvedValueOnce(response({data:[]}));
+    await expect(confirmarContaPeloToken(app,"fixture-token","+5566999554703")).resolves.toEqual({waba:"555555",phone:telefone});
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+ });
+ it("recusa autorização emitida para outro app", async () => {
+    fetchMock.mockResolvedValue(response({data:{is_valid:true,app_id:"999999"}}));
+    await expect(confirmarContaPeloToken(app,"fixture-token","+5566999554703")).rejects.toThrow("app desta instância");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+ });
  it("recupera o identificador pelo número cadastrado na conta autorizada", async () => {
     const telefone = { id: "777777", display_phone_number: "+55 66 99955-4703" };
     fetchMock.mockResolvedValue(response({

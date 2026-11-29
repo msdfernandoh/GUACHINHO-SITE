@@ -5,11 +5,12 @@ import { requireErpRouteAccess } from "@/lib/erp/erp-acesso-server";
 import { getInstancia, salvarConexao } from "@/lib/whatsapp/cloud-api/conexoes";
 import { getMetaAppConfig } from "@/lib/whatsapp/cloud-api/config";
 import { autorizarLinkConexao } from "@/lib/whatsapp/cloud-api/connection-access";
-import { trocarCodePorToken, validarAtivos, assinarWaba, sincronizarCoexistencia } from "@/lib/whatsapp/cloud-api/client";
+import { trocarCodePorToken, validarAtivos, confirmarContaPeloToken, assinarWaba, sincronizarCoexistencia } from "@/lib/whatsapp/cloud-api/client";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { metaId, uuid } from "@/lib/whatsapp/cloud-api/validation";
 export const runtime = "nodejs";
-const schema = z.object({ t: z.string().max(3000).optional(), instancia_id: uuid, code: z.string().min(1).max(4000), waba_id: metaId, phone_number_id: metaId.optional() });
+const schema = z.object({ t: z.string().max(3000).optional(), instancia_id: uuid, code: z.string().min(1).max(4000), waba_id: metaId.optional(), phone_number_id: metaId.optional() })
+    .refine(b => Boolean(b.t || b.waba_id));
 export async function POST(request: Request) {
     let tentativa: Awaited<ReturnType<typeof getInstancia>> | null = null;
     try {
@@ -45,8 +46,10 @@ export async function POST(request: Request) {
         const { access_token, expires_in } = await trocarCodePorToken(b.code, app);
         if (!access_token)
             throw new Error("A Meta não retornou um token de acesso.");
-        const phone = await validarAtivos(app, b.waba_id, b.phone_number_id, access_token, instancia.numero_celular);
-        await assinarWaba(app, b.waba_id, access_token);
+        const { waba, phone } = b.waba_id
+            ? { waba: b.waba_id, phone: await validarAtivos(app, b.waba_id, b.phone_number_id, access_token, instancia.numero_celular) }
+            : await confirmarContaPeloToken(app, access_token, instancia.numero_celular, b.phone_number_id);
+        await assinarWaba(app, waba, access_token);
         let aviso: string | null = null;
         if (instancia.coexistencia) {
             try {
@@ -56,7 +59,7 @@ export async function POST(request: Request) {
                 aviso = "Conectado, mas a sincronização de contatos/histórico não foi confirmada. Confira o compartilhamento na Meta.";
             }
         }
-        const alerta = await salvarConexao({ instancia, waba: b.waba_id, phone: phone.id, token: access_token, numero: phone.display_phone_number, nome: phone.verified_name, expira: expires_in ? new Date(Date.now() + expires_in * 1000).toISOString() : null, usuario, aviso });
+        const alerta = await salvarConexao({ instancia, waba, phone: phone.id, token: access_token, numero: phone.display_phone_number, nome: phone.verified_name, expira: expires_in ? new Date(Date.now() + expires_in * 1000).toISOString() : null, usuario, aviso });
         return NextResponse.json({ ok: true, alerta, aviso });
     }
     catch (e) {
