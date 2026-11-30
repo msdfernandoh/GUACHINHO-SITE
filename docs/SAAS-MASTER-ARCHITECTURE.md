@@ -1,5 +1,10 @@
 # ARQUITETURA MASTER SAAS MULTIEMPRESA — GAUCHINHO SITE
 
+### WhatsApp: vínculo com a instância selecionada (29/11/2026)
+
+A troca de instância fecha a janela anterior. Cada tentativa usa sua própria
+janela e só vincula o número exato cadastrado. Relatório em docs/relatorios-fases/WHATSAPP-SELECAO-INSTANCIA-2026-11-29.md.
+
 ### WhatsApp: troca OAuth no formato form-urlencoded (29/11/2026, noite)
 
 Troca do código sem Bearer e sem JSON; ver WHATSAPP-OAUTH-36008-2026-11-29.md.

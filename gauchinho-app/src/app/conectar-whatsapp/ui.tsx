@@ -30,6 +30,8 @@ export default function ConectarClient({ token, instancia, meta, retorno }: {
     const [busy, setBusy] = useState(false);
     const [erro, setErro] = useState("");
     const [sucesso, setSucesso] = useState("");
+    const [tentativaEnviada, setTentativaEnviada] = useState(false);
+    const envioEmCurso = useRef(false);
     const eventRef = useRef<{
         waba_id?: string;
         phone_number_id?: string;
@@ -76,10 +78,12 @@ export default function ConectarClient({ token, instancia, meta, retorno }: {
     }
     catch { } }; window.addEventListener("message", listener); return () => window.removeEventListener("message", listener); }, []);
     async function concluir(code: string) { try {
-        if (!alive.current)
+        if (!alive.current || envioEmCurso.current)
             return;
         if (erroRef.current)
             throw new Error(erroRef.current);
+        envioEmCurso.current = true;
+        setTentativaEnviada(true);
         const res = await fetch("/api/erp/whatsapp/conectar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ t: token, instancia_id: instancia.id, code, ...eventRef.current }) });
         const j = await res.json();
         if (!res.ok)
@@ -94,7 +98,7 @@ export default function ConectarClient({ token, instancia, meta, retorno }: {
     finally {
         setBusy(false);
     } }
-    function conectar() { if (!window.FB)
+    function conectar() { if (!window.FB || envioEmCurso.current)
         return; setErro(""); erroRef.current = ""; eventRef.current = {}; setBusy(true); try {
         window.FB.login((r: unknown) => { const code = (r as {
             authResponse?: {
@@ -112,5 +116,5 @@ export default function ConectarClient({ token, instancia, meta, retorno }: {
         setErro("Não foi possível abrir a Meta. Libere popups e tente novamente.");
         setBusy(false);
     } }
-    return <main className="mx-auto my-12 max-w-xl rounded-2xl border border-slate-200 bg-white p-8 text-slate-950 shadow-sm"><p className="text-sm font-bold text-emerald-700">Conexão oficial com a Meta</p><h1 className="mt-2 text-2xl font-bold">{instancia.nome}</h1><p className="mt-3">Número cadastrado: <strong>{instancia.numero || "Confira com o suporte"}</strong></p><p className="my-4 text-sm text-slate-600">{instancia.coexistencia ? "Na janela da Meta, autorize a conta e leia o QR com o WhatsApp Business do celular. O número continua funcionando no aparelho." : "Na janela da Meta, selecione a conta e o número cadastrado para esta franquia."}</p>{sucesso ? <><p role="status" className="rounded-lg bg-emerald-50 p-4 text-emerald-900">{sucesso}</p><a className="mt-4 inline-block underline" href={retorno + "/erp/whatsapp"}>Voltar ao ERP</a></> : <button disabled={!ready || busy} onClick={conectar} className="rounded-lg bg-emerald-700 px-5 py-3 font-bold text-white disabled:opacity-50">{busy ? "Conectando…" : ready ? "Conectar pela Meta" : "Carregando Meta…"}</button>}{erro && <p role="alert" className="mt-4 text-sm text-red-700">{erro}</p>}<p className="mt-6 text-xs text-slate-500">O link expira em dez minutos e autoriza uma única tentativa. As configurações são gerenciadas pelo administrador SaaS.</p></main>;
+    return <main className="mx-auto my-12 max-w-xl rounded-2xl border border-slate-200 bg-white p-8 text-slate-950 shadow-sm"><p className="text-sm font-bold text-emerald-700">Conexão oficial com a Meta</p><h1 className="mt-2 text-2xl font-bold">{instancia.nome}</h1><p className="mt-3">Número cadastrado: <strong>{instancia.numero || "Confira com o suporte"}</strong></p><p className="my-4 text-sm text-slate-600">{instancia.coexistencia ? "Na janela da Meta, autorize a conta e leia o QR com o WhatsApp Business do celular. O número continua funcionando no aparelho." : "Na janela da Meta, selecione a conta e o número cadastrado para esta franquia."}</p>{sucesso ? <><p role="status" className="rounded-lg bg-emerald-50 p-4 text-emerald-900">{sucesso}</p><a className="mt-4 inline-block underline" href={retorno + "/erp/whatsapp?instancia_id=" + encodeURIComponent(instancia.id)}>Voltar ao ERP</a></> : tentativaEnviada && !busy ? <button className="rounded-lg border px-4 py-2 text-sm font-semibold" onClick={() => window.close()}>Fechar e voltar ao ERP</button> : <button disabled={!ready || busy} onClick={conectar} className="rounded-lg bg-emerald-700 px-5 py-3 font-bold text-white disabled:opacity-50">{busy ? "Conectando…" : ready ? "Conectar pela Meta" : "Carregando Meta…"}</button>}{erro && <p role="alert" className="mt-4 text-sm text-red-700">{erro}</p>}<p className="mt-6 text-xs text-slate-500">O link expira em dez minutos e autoriza uma única tentativa. As configurações são gerenciadas pelo administrador SaaS.</p></main>;
 }

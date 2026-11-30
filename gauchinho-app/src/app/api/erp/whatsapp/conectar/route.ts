@@ -7,7 +7,7 @@ import { getMetaAppConfig } from "@/lib/whatsapp/cloud-api/config";
 import { autorizarLinkConexao } from "@/lib/whatsapp/cloud-api/connection-access";
 import { trocarCodePorToken, validarAtivos, confirmarContaPeloToken, assinarWaba, sincronizarCoexistencia } from "@/lib/whatsapp/cloud-api/client";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { metaId, uuid } from "@/lib/whatsapp/cloud-api/validation";
+import { metaId, numerosConferem, uuid } from "@/lib/whatsapp/cloud-api/validation";
 export const runtime = "nodejs";
 const schema = z.object({ t: z.string().max(3000).optional(), instancia_id: uuid, code: z.string().min(1).max(4000), waba_id: metaId.optional(), phone_number_id: metaId.optional() })
     .refine(b => Boolean(b.t || b.waba_id));
@@ -55,6 +55,8 @@ export async function POST(request: Request) {
         const { waba, phone } = b.waba_id
             ? { waba: b.waba_id, phone: await validarAtivos(app, b.waba_id, b.phone_number_id, access_token, instancia.numero_celular) }
             : await confirmarContaPeloToken(app, access_token, instancia.numero_celular, b.phone_number_id);
+        if (!numerosConferem(instancia.numero_celular, phone.display_phone_number))
+            throw new Error("O número autorizado na Meta é diferente do número esperado desta instância. Selecione a instância correspondente no ERP.");
         await assinarWaba(app, waba, access_token);
         let aviso: string | null = null;
         if (instancia.coexistencia) {
