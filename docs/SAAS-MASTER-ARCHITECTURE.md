@@ -5068,3 +5068,8 @@ A edição operacional preserva decimais no seguro com ponto ou vírgula. A audi
 ### Retorno do Embedded Signup da Meta — 30/11/2026
 
 A conexão SaaS reaproveita, quando disponível, a URI gerada pelo diálogo do SDK na troca do código. O fluxo e a validação estão no [relatório de conexão](relatorios-fases/WHATSAPP-RETORNO-SDK-2026-11-30.md).
+
+
+### Características e lances Racon — 30/11/2026
+
+As tabelas comerciais alimentam as observações, a ordem das contemplações e os modelos de simulação de lance do catálogo. A procedência e a validação constam no [relatório de características e lances](relatorios-fases/RACON-CARACTERISTICAS-LANCES-2026-11-30.md).

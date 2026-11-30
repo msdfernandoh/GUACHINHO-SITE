@@ -74,7 +74,7 @@ export async function executarRobo3Simulador({ page, config, admin, log, screens
   const raconAdminId = config.administradora_id || 'c5f8ecb4-cb5a-5014-b567-50484719b404'
   const { data: dbGrupos } = await admin
     .from('grupos_consorcio')
-    .select('id, codigo_grupo, modalidade, tipo_administradora_id')
+    .select('id, codigo_grupo, modalidade, tipo_administradora_id, regras_contemplacao')
     .eq('administradora_id', raconAdminId)
 
   const mapDbGrupos = new Map()
@@ -221,7 +221,7 @@ export async function executarRobo3Simulador({ page, config, admin, log, screens
                 status: 'Disponível',
                 ativo: true,
               })
-              .select('id, codigo_grupo, modalidade, tipo_administradora_id')
+              .select('id, codigo_grupo, modalidade, tipo_administradora_id, regras_contemplacao')
               .single()
 
             if (!errNewG && newGrupo) {
@@ -301,7 +301,11 @@ export async function executarRobo3Simulador({ page, config, admin, log, screens
           if (dadosSimulacaoTecnica) {
             if (dadosSimulacaoTecnica.parcelaMinima) updateGrupoPayload.parcela_minima = dadosSimulacaoTecnica.parcelaMinima
             if (dadosSimulacaoTecnica.tipoProRata) updateGrupoPayload.tipo_pro_rata = dadosSimulacaoTecnica.tipoProRata
-            if (dadosSimulacaoTecnica.regrasContemplacao?.length) updateGrupoPayload.regras_contemplacao = dadosSimulacaoTecnica.regrasContemplacao
+            const regrasDoCatalogo = Array.isArray(dbGrupo.regras_contemplacao) &&
+              dbGrupo.regras_contemplacao.some(regra => ['tabela_racon', 'cadastro_admin'].includes(regra?.fonte))
+            if (!regrasDoCatalogo && dadosSimulacaoTecnica.regrasContemplacao?.length) {
+              updateGrupoPayload.regras_contemplacao = dadosSimulacaoTecnica.regrasContemplacao
+            }
             if (dadosSimulacaoTecnica.taxaSeguro) {
               const sMatch = dadosSimulacaoTecnica.taxaSeguro.match(/([\d.,]+)/)
               if (sMatch) updateGrupoPayload.seguro_percentual = parseFloat(sMatch[1].replace(',', '.'))

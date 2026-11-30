@@ -146,11 +146,11 @@ export function GrupoCicloDetalhes({ grupo }: { grupo: GrupoConsorcio }) {
         </div>
       </div>
 
-      {/* Observações operacionais do SaaS */}
+      {/* Características comerciais cadastradas no grupo */}
       {grupo.observacoes ? (
         <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3">
           <p className="text-[10px] font-semibold uppercase tracking-wider text-amber-400">
-            Observações operacionais do SaaS
+            Observações do grupo
           </p>
           <p className="mt-1.5 whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-zinc-300">
             {grupo.observacoes}
