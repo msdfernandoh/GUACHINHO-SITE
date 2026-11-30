@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { autorizarLinkConexao } from "@/lib/whatsapp/cloud-api/connection-access";
 import ConectarClient from "./ui";
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Conectar WhatsApp", robots: { index: false, follow: false }, referrer: "no-referrer" };
+export const metadata = { title: "Conectar WhatsApp", robots: { index: false, follow: false }, referrer: "strict-origin" };
 export default async function ConectarWhatsappPage({ searchParams }: {
     searchParams: Promise<{
         t?: string;
