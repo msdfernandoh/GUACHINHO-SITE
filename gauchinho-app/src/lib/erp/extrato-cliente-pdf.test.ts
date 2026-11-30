@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("@/app/erp/extrato-clientes/actions", () => ({
   carregarExtratoCliente: async () => ({
-    cliente: { nome: "Cliente de teste" }, hoje: "2026-11-25", historico: "12",
+    cliente: { nome: "Cliente de teste" }, hoje: "2026-11-25", mes: "2026-11", historico: "12",
     cotas: Array.from({ length: 5 }, (_, i) => ({
       id: String(i), grupo: "1203", cota: String(i + 1), adesao: "2025-01-01",
       quantidade: 23, contratado: 100000, atual: 110000, valorizacao: 10000,
-      percentual: 10, totalParcelas: 23000, projecao3: 146410, projecao5: 177156.1, taxa: 10,
+      percentual: 10, totalParcelas: 23000, projecao3: 146410, projecao5: 177156.1, taxa: 10, contemplada: false, reajustou: false, assembleias: [],
       sorteios: Array.from({ length: 12 }, (_, mes) => ({
         data: `2026-${String(mes + 1).padStart(2, "0")}-10`, pedra: 35, distancia: 35, percentual: 98.83,
       })),
@@ -19,6 +19,7 @@ describe("PDF consolidado do cliente", () => {
     const resposta = await GET(new Request("https://exemplo.test/api/erp/extrato-clientes/cliente/pdf"), {
       params: Promise.resolve({ id: "cliente" }),
     });
+    expect(resposta.headers.get("content-disposition")).toContain("extrato-cliente-de-teste-2026-11.pdf");
     expect(resposta.headers.get("content-type")).toBe("application/pdf");
     const dados = Buffer.from(await resposta.arrayBuffer());
     expect(dados.subarray(0, 5).toString()).toBe("%PDF-");

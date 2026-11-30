@@ -5088,3 +5088,8 @@ O ERP aguarda brevemente o evento de sessão do Embedded Signup quando o código
 ### Sorteados do mês no extrato em PDF
 
 O PDF usa a pedra registrada por assembleia como referência da distância e da proximidade. O comportamento está no [relatório do extrato](relatorios-fases/EXTRATO-PDF-SORTEADOS-2026-11-30.md).
+
+
+### Modelo do extrato em PDF
+
+O download no ERP e o anexo da régua usam o modelo com capa, resumo, detalhes e encerramento. A tabela mantém a pedra sorteada como referência. [Relatório da restauração](relatorios-fases/EXTRATO-PDF-RESTAURAR-LAYOUT-2026-11-30.md).

@@ -1,41 +1,7 @@
 import "server-only";
-import { Document, Page, Text, View, StyleSheet, renderToBuffer } from "@react-pdf/renderer";
-import type { obterExtratoCliente } from "./extrato-cliente-dados";
-import { moedaExtrato as brl } from "./extrato-cliente";
+import { renderToBuffer } from "@react-pdf/renderer";
+import { ExtratoClientePdf, type ExtratoPdfDados } from "./extrato-cliente-pdf";
 
-const styles = StyleSheet.create({
-  page: { padding: 36, fontFamily: "Helvetica", fontSize: 9, color: "#17233b" },
-  title: { fontSize: 20, marginBottom: 8 }, heading: { fontSize: 13, marginTop: 16, marginBottom: 8 },
-  text: { marginBottom: 5, lineHeight: 1.4 }, note: { fontSize: 8, color: "#475569", marginVertical: 8, lineHeight: 1.4 },
-  row: { flexDirection: "row", borderBottom: "1 solid #e2e8f0", paddingVertical: 5 },
-  cell: { width: "25%", paddingRight: 6 }, footer: { position: "absolute", bottom: 18, right: 36, fontSize: 8 },
-});
-
-export function gerarPdfExtrato(dados: Awaited<ReturnType<typeof obterExtratoCliente>>) {
-  return renderToBuffer(
-    <Document title={`Extrato de ${dados.cliente.nome}`}>
-      <Page size="A4" style={styles.page}>
-        <Text style={styles.title}>Extrato do Cliente</Text>
-        <Text style={styles.heading}>{dados.cliente.nome}</Text>
-        <Text style={styles.text}>Data-base {dados.hoje} | {dados.cotas.length} cotas | Histórico {dados.historico === "mes" ? "do mês atual" : dados.historico === "todos" ? "desde a adesão" : "dos últimos 12 meses"}</Text>
-        <Text style={styles.note}>Simulação considerando todas as parcelas pagas em dia. O reajuste expressa a evolução do crédito. As projeções repetem o último reajuste anual e as parcelas também podem sofrer reajuste contratual.</Text>
-        {dados.cotas.map((c) => (
-          <View key={c.id}>
-            <Text style={styles.heading} minPresenceAhead={95}>Grupo {c.grupo} | Cota {c.cota}{c.reajustou ? " | Reajuste no mês de referência" : ""}</Text>
-            <Text style={styles.text}>Adesão {c.adesao || "não informada"} | {c.contemplada ? "Contemplada" : "Em acompanhamento"}</Text>
-            <Text style={styles.text}>Crédito na adesão {brl(c.contratado)} | Crédito atual {brl(c.atual)}</Text>
-            <Text style={styles.text}>Reajuste acumulado {brl(c.valorizacao)} {c.percentual === null ? "" : `(${c.percentual.toFixed(2)}%)`}</Text>
-            <Text style={styles.text}>Total estimado de {c.quantidade} parcelas desde a adesão {brl(c.totalParcelas)}</Text>
-            <Text style={styles.text}>Projeção em 3 anos {brl(c.projecao3)} | Em 5 anos {brl(c.projecao5)} | Taxa anual {c.taxa === null ? "indisponível" : c.taxa + "%"}</Text>
-            <Text style={styles.note}>Estimativa das parcelas pela parcela vigente e pelo histórico proporcional do crédito, sujeita a conferência de condições individuais e troca de bem.</Text>
-            <View style={styles.row} wrap={false}><Text style={styles.cell}>Assembleia</Text><Text style={styles.cell}>Sorteados do mês</Text><Text style={styles.cell}>Distância</Text><Text style={styles.cell}>Proximidade histórica</Text></View>
-            {c.sorteios.map((a) => <View key={a.data} style={styles.row} wrap={false}><Text style={styles.cell}>{a.data}</Text><Text style={styles.cell}>{a.pedra ?? "Pedra não registrada"}</Text><Text style={styles.cell}>{a.distancia ?? "—"}</Text><Text style={styles.cell}>{a.percentual === null ? "Indisponível" : a.percentual.toFixed(2) + "%"}</Text></View>)}
-            {!c.sorteios.length && <Text style={styles.note}>Sem resultados verificados no período.</Text>}
-            <Text style={styles.note}>A distância conta da pedra sorteada até a sua cota, em ordem crescente e com volta ao início do grupo quando necessário. O percentual indica proximidade histórica.</Text>
-          </View>
-        ))}
-        <Text fixed style={styles.footer} render={({ pageNumber, totalPages }) => `${pageNumber} / ${totalPages}`} />
-      </Page>
-    </Document>,
-  );
+export function gerarPdfExtrato(dados: ExtratoPdfDados) {
+  return renderToBuffer(<ExtratoClientePdf d={dados} />);
 }

@@ -24,7 +24,8 @@ export type CotaPdf = {
   id: string; grupo: string | null; cota: string | null; contemplada: boolean | null; adesao: string | null; quantidade: number;
   contratado: number | null; atual: number | null; valorizacao: number | null; percentual: number | null; totalParcelas: number | null;
   projecao3: number | null; projecao5: number | null; taxa: number | null; reajustou: boolean;
-  assembleias: { numero: number; data: string; melhor: { modalidade: string; cota: string | number; distancia: number } | null; percentual: number | null; evento?: { tipo: "contemplada" | "sem_pagamento"; modalidade: string } | null }[];
+  assembleias: { data: string; evento?: { tipo: "contemplada" | "sem_pagamento"; modalidade: string } | null }[];
+  sorteios: { data: string; pedra: number | null; distancia: number | null; percentual: number | null }[];
 };
 export type ExtratoPdfDados = { cliente: { nome: string }; hoje: string; mes: string; historico: string; cotas: CotaPdf[] };
 
@@ -257,21 +258,26 @@ function CotaBloco({ c, i }: { c: CotaPdf; i: number }) {
         </View>
       </View>
 
-      <Text style={[s.h2, { marginTop: 14, marginBottom: 6 }]}>Assembleias {c.assembleias.length ? `(${c.assembleias.length})` : ""}</Text>
+      <Text style={[s.h2, { marginTop: 14, marginBottom: 6 }]}>Assembleias {c.sorteios.length ? `(${c.sorteios.length})` : ""}</Text>
       <View style={{ flexDirection: "row", backgroundColor: NAVY, borderTopLeftRadius: 6, borderTopRightRadius: 6, paddingVertical: 5, paddingHorizontal: 8 }}>
-        {["Data", "Melhor referência", "Distância", "Proximidade histórica"].map((h, k) => (
+        {["Data", "Sorteados do mês", "Distância", "Proximidade histórica"].map((h, k) => (
           <Text key={h} style={{ width: ["18%", "42%", "15%", "25%"][k], fontSize: 7.5, fontWeight: 700, color: "#fff" }}>{h}</Text>
         ))}
       </View>
-      {c.assembleias.map((a, k) => (
-        <View key={a.numero} wrap={false} style={{ flexDirection: "row", paddingVertical: 4.5, paddingHorizontal: 8, backgroundColor: a.evento ? (a.evento.tipo === "contemplada" ? "#eafaf3" : "#fff6e0") : k % 2 ? PAPER : "#fff", borderBottomWidth: 1, borderColor: LINE }}>
+      {c.sorteios.map((a, k) => {
+        const evento = c.assembleias.find(assembleia => assembleia.data === a.data)?.evento;
+        return (
+        <View key={a.data} wrap={false} style={{ flexDirection: "row", paddingVertical: 4.5, paddingHorizontal: 8, backgroundColor: evento ? (evento.tipo === "contemplada" ? "#eafaf3" : "#fff6e0") : k % 2 ? PAPER : "#fff", borderBottomWidth: 1, borderColor: LINE }}>
           <Text style={{ width: "18%", fontSize: 8 }}>{data(a.data)}</Text>
-          {a.evento ? (
-            <Text style={{ width: "42%", fontSize: 8, fontWeight: 700, color: a.evento.tipo === "contemplada" ? VERDE : "#a15c00" }}>
-              {a.evento.tipo === "contemplada" ? `Sua cota foi contemplada · ${rotuloModalidadeContemplacao(a.evento.modalidade) ?? "contemplação"}` : `Contemplada por ${(rotuloModalidadeContemplacao(a.evento.modalidade) ?? "lance").toLowerCase()} · lance não pago`}
-            </Text>
-          ) : <Text style={{ width: "42%", fontSize: 8 }}>{a.melhor ? `${a.melhor.modalidade.replaceAll("_", " ").toLowerCase().replace(/^./, (l) => l.toUpperCase())} · cota ${a.melhor.cota}` : "Sem resultado elegível"}</Text>}
-          <Text style={{ width: "15%", fontSize: 8 }}>{a.melhor?.distancia ?? "—"}</Text>
+          <View style={{ width: "42%" }}>
+            <Text style={{ fontSize: 8 }}>{a.pedra ?? "Pedra não registrada"}</Text>
+            {evento && (
+              <Text style={{ fontSize: 7, fontWeight: 700, color: evento.tipo === "contemplada" ? VERDE : "#a15c00" }}>
+                {evento.tipo === "contemplada" ? `Sua cota foi contemplada · ${rotuloModalidadeContemplacao(evento.modalidade) ?? "contemplação"}` : `Contemplada por ${(rotuloModalidadeContemplacao(evento.modalidade) ?? "lance").toLowerCase()} · lance não pago`}
+              </Text>
+            )}
+          </View>
+          <Text style={{ width: "15%", fontSize: 8 }}>{a.distancia ?? "—"}</Text>
           <View style={{ width: "25%", flexDirection: "row", alignItems: "center" }}>
             <View style={{ width: 46, height: 5, backgroundColor: LINE, borderRadius: 3, marginRight: 5 }}>
               <View style={{ width: `${Math.max(0, Math.min(100, a.percentual ?? 0))}%`, height: 5, backgroundColor: CYAN, borderRadius: 3 }} />
@@ -279,10 +285,11 @@ function CotaBloco({ c, i }: { c: CotaPdf; i: number }) {
             <Text style={{ fontSize: 8, fontWeight: 700 }}>{a.percentual === null ? "—" : pct(a.percentual)}</Text>
           </View>
         </View>
-      ))}
-      {!c.assembleias.length ? <Text style={[s.nota, { padding: 8 }]}>Sem assembleias verificadas neste período.</Text> : null}
+        );
+      })}
+      {!c.sorteios.length ? <Text style={[s.nota, { padding: 8 }]}>Sem assembleias verificadas neste período.</Text> : null}
       <Text style={[s.nota, { marginTop: 6 }]}>
-        A proximidade compara a numeração da sua cota com os resultados das assembleias. Participação e elegibilidade nos lances precisam ser confirmadas; o percentual descreve o histórico e não indica probabilidade futura. Valores estimados pela parcela vigente, sujeitos a conferência de condições individuais e troca de bem.
+        A proximidade compara a numeração da sua cota com a pedra sorteada de cada assembleia. A distância segue a ordem crescente, com volta ao início do grupo quando necessário. O percentual descreve o histórico e não indica probabilidade futura. Valores estimados pela parcela vigente, sujeitos a conferência de condições individuais e troca de bem.
       </Text>
       <View style={{ borderLeftWidth: 3, borderColor: CYAN, paddingLeft: 10, marginTop: 10 }}>
         <Text style={{ fontStyle: "italic", fontWeight: 700, fontSize: 9.5, color: NAVY }}>{FRASES[(i + 1) % FRASES.length]}</Text>
