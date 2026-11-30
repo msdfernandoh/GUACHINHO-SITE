@@ -6,8 +6,8 @@ vi.mock("@/app/erp/extrato-clientes/actions", () => ({
       id: String(i), grupo: "1203", cota: String(i + 1), adesao: "2025-01-01",
       quantidade: 23, contratado: 100000, atual: 110000, valorizacao: 10000,
       percentual: 10, totalParcelas: 23000, projecao3: 146410, projecao5: 177156.1, taxa: 10,
-      assembleias: Array.from({ length: 12 }, (_, mes) => ({
-        numero: mes + 1, data: "2026-01-10", melhor: { modalidade: "SORTEIO", cota: "0035", distancia: 35 }, percentual: 98.83,
+      sorteios: Array.from({ length: 12 }, (_, mes) => ({
+        data: `2026-${String(mes + 1).padStart(2, "0")}-10`, pedra: 35, distancia: 35, percentual: 98.83,
       })),
     })),
   }),

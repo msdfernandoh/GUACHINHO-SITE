@@ -5083,3 +5083,8 @@ O banco aceita Extrato de Clientes nas permissões individuais dos vínculos por
 ### Sessão de conexão do WhatsApp — 30/11/2026
 
 O ERP aguarda brevemente o evento de sessão do Embedded Signup quando o código chega primeiro, conforme o [relatório de captura da conta](relatorios-fases/WHATSAPP-SESSAO-WABA-2026-11-30.md).
+
+
+### Sorteados do mês no extrato em PDF
+
+O PDF usa a pedra registrada por assembleia como referência da distância e da proximidade. O comportamento está no [relatório do extrato](relatorios-fases/EXTRATO-PDF-SORTEADOS-2026-11-30.md).

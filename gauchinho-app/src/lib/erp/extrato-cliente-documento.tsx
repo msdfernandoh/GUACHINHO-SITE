@@ -28,10 +28,10 @@ export function gerarPdfExtrato(dados: Awaited<ReturnType<typeof obterExtratoCli
             <Text style={styles.text}>Total estimado de {c.quantidade} parcelas desde a adesão {brl(c.totalParcelas)}</Text>
             <Text style={styles.text}>Projeção em 3 anos {brl(c.projecao3)} | Em 5 anos {brl(c.projecao5)} | Taxa anual {c.taxa === null ? "indisponível" : c.taxa + "%"}</Text>
             <Text style={styles.note}>Estimativa das parcelas pela parcela vigente e pelo histórico proporcional do crédito, sujeita a conferência de condições individuais e troca de bem.</Text>
-            <View style={styles.row} wrap={false}><Text style={styles.cell}>Assembleia</Text><Text style={styles.cell}>Melhor referência</Text><Text style={styles.cell}>Distância</Text><Text style={styles.cell}>Proximidade histórica</Text></View>
-            {c.assembleias.map((a) => <View key={a.numero} style={styles.row} wrap={false}><Text style={styles.cell}>{a.data}</Text><Text style={styles.cell}>{a.melhor ? a.melhor.modalidade.replaceAll("_", " ") + " " + a.melhor.cota : "Indisponível"}</Text><Text style={styles.cell}>{a.melhor?.distancia ?? "—"}</Text><Text style={styles.cell}>{a.percentual === null ? "Indisponível" : a.percentual.toFixed(2) + "%"}</Text></View>)}
-            {!c.assembleias.length && <Text style={styles.note}>Sem resultados verificados no período.</Text>}
-            <Text style={styles.note}>Proximidade numérica histórica. Elegibilidade e participação nos lances precisam ser confirmadas. Este indicador não mede a probabilidade de contemplação futura.</Text>
+            <View style={styles.row} wrap={false}><Text style={styles.cell}>Assembleia</Text><Text style={styles.cell}>Sorteados do mês</Text><Text style={styles.cell}>Distância</Text><Text style={styles.cell}>Proximidade histórica</Text></View>
+            {c.sorteios.map((a) => <View key={a.data} style={styles.row} wrap={false}><Text style={styles.cell}>{a.data}</Text><Text style={styles.cell}>{a.pedra ?? "Pedra não registrada"}</Text><Text style={styles.cell}>{a.distancia ?? "—"}</Text><Text style={styles.cell}>{a.percentual === null ? "Indisponível" : a.percentual.toFixed(2) + "%"}</Text></View>)}
+            {!c.sorteios.length && <Text style={styles.note}>Sem resultados verificados no período.</Text>}
+            <Text style={styles.note}>A distância conta da pedra sorteada até a sua cota, em ordem crescente e com volta ao início do grupo quando necessário. O percentual indica proximidade histórica.</Text>
           </View>
         ))}
         <Text fixed style={styles.footer} render={({ pageNumber, totalPages }) => `${pageNumber} / ${totalPages}`} />

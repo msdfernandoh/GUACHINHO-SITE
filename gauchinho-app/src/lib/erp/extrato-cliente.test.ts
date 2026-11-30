@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calcularExtratoCota, distanciaParaCima, proximidadesCota, type CotaExtrato } from "./extrato-cliente";
+import { calcularExtratoCota, distanciaParaCima, proximidadesCota, sorteiosExtrato, type CotaExtrato } from "./extrato-cliente";
 
 const cota: CotaExtrato = {
   id: "c", numero_grupo: "1203", numero_cota: "0493", grupo_id: "g", valor_credito: 110000,
@@ -55,4 +55,14 @@ describe("extrato por cota", () => {
     expect(dados.totalParcelas).toBeNull();
     expect(dados.contratado).toBeNull();
   });
+});
+
+it("usa a pedra registrada para distância e percentual e não substitui pedra ausente por lance", () => {
+  const dados = sorteiosExtrato("0493-00", [{ data: "2026-10-10" }, { data: "2026-09-10" }],
+    [{ data: "2026-10-10", pedra: 528 }, { data: "2026-11-10", pedra: 458 }], 3000);
+  expect(dados).toEqual([
+    { data: "2026-11-10", pedra: 458, distancia: 35, percentual: expect.closeTo(98.8333, 4) },
+    { data: "2026-10-10", pedra: 528, distancia: 2965, percentual: expect.closeTo(1.1667, 4) },
+    { data: "2026-09-10", pedra: null, distancia: null, percentual: null },
+  ]);
 });

@@ -97,3 +97,28 @@ export function proximidadesCota(cota: CotaExtrato, resultados: ResultadoAssembl
       return { data: a.assembleia_data, numero: a.assembleia_numero, melhor, percentual, evento };
     }).sort((a, b) => b.data.localeCompare(a.data));
 }
+
+export function sorteiosExtrato(
+  numeroCota: string,
+  assembleias: { data: string }[],
+  pedras: { data: string; pedra: number }[],
+  capacidade: number | null,
+) {
+  const numero = Number(normalizarCotaContemplacao(numeroCota));
+  const porData = new Map(pedras.filter(({ pedra }) =>
+    Number.isSafeInteger(pedra) && pedra > 0 && (!capacidade || pedra <= capacidade)
+  ).map(({ data, pedra }) => [data, pedra]));
+  const datas = new Set([...assembleias.map(({ data }) => data), ...porData.keys()]);
+  return [...datas].sort((a, b) => b.localeCompare(a)).map(data => {
+    const pedra = porData.get(data) ?? null;
+    const distancia = pedra !== null && numero > 0 && (!capacidade || numero <= capacidade)
+      ? distanciaParaCima(pedra, numero, capacidade) : Number.NaN;
+    return {
+      data,
+      pedra,
+      distancia: Number.isFinite(distancia) ? distancia : null,
+      percentual: capacidade && Number.isFinite(distancia) && distancia < capacidade
+        ? (1 - distancia / capacidade) * 100 : null,
+    };
+  });
+}
