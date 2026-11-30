@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { isPlatformSuperadmin } from "@/lib/auth/is-superadmin";
 import { createClient } from "@/lib/supabase/server";
 import { parseBatchCotasInput, parseBRLNumber } from "@/lib/platform/grupos-prontidao";
+import { parseSeguroInput } from "@/lib/grupos/seguro";
 import { uploadTabelaGrupo } from "@/lib/grupos/grupo-tabela.server";
 
 function parsePercentuaisReduzidos(formData: FormData): number[] {
@@ -194,7 +195,7 @@ export async function salvarGrupoPlatformAction(
     const prazoTotal = Number(formData.get("prazo_total")) || null;
     const taxaAdm = parseBRLNumber(formData.get("taxa_administrativa_percentual") as string);
     const fundoReserva = parseBRLNumber(formData.get("fundo_reserva_percentual") as string);
-    const seguroPercentual = parseBRLNumber(formData.get("seguro_percentual") as string);
+    const seguroPercentual = parseSeguroInput(String(formData.get("seguro_percentual") ?? ""));
     const capacidadeTotal = Number(formData.get("capacidade_total")) || 0;
     const vagasDisponiveis = Number(formData.get("vagas_disponiveis")) || 0;
     const percentuaisReduzidos = formData.has("percentuais_parcela_reduzida_json") || formData.has("percentuais_parcela_reduzida_csv")

@@ -5058,3 +5058,8 @@ O painel do vendedor passa a exibir a etapa canônica do CRM e o valor das venda
 
 ### ERP: opção aceita da proposta e nova cota por cliente (16/11/2026)
 A formalização de proposta com vários grupos exige selecionar a opção aceita e vincula seu grupo, produto, quantidade e valores à contratação. Nova cota inicia uma contratação vinculada ao cliente e usa o catálogo autorizado da empresa para modalidade, parcela e seguro. Assinatura, documento e validação das comissões seguem o fluxo canônico. Relatório: `docs/relatorios-fases/ERP-OPCAO-PROPOSTA-NOVA-COTA-2026-11-16.md`.
+
+
+### Seguro do grupo 1563 — 30/11/2026
+
+A edição operacional preserva decimais no seguro com ponto ou vírgula. A auditoria e a correção de produção constam no [relatório do grupo 1563](relatorios-fases/GRUPOS-SEGURO-1563-2026-11-30.md).
