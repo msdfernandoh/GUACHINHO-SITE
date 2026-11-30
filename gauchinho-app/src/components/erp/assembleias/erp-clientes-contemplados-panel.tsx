@@ -1,3 +1,4 @@
+import { unstable_rethrow } from "next/navigation";
 import { listarClientesContempladosAction } from "@/app/erp/assembleias/actions";
 import { rotuloModalidadeContemplacao } from "@/lib/erp/contemplacoes";
 import { formatBRL } from "@/lib/formatters/money";
@@ -16,7 +17,19 @@ const COR_MODALIDADE: Record<string, string> = {
 };
 
 export async function ErpClientesContempladosPanel() {
-  const cotas = await listarClientesContempladosAction();
+  let cotas;
+  try {
+    cotas = await listarClientesContempladosAction();
+  } catch (error) {
+    unstable_rethrow(error);
+    console.error("Falha ao carregar Clientes Contemplados", error);
+    return (
+      <section className="rounded-xl border bg-white p-4" role="alert">
+        <h2 className="font-semibold text-slate-900">Clientes contemplados</h2>
+        <p className="mt-2 text-sm text-slate-600">Não foi possível carregar a lista agora. Recarregue a página para tentar novamente.</p>
+      </section>
+    );
+  }
   const contempladas = cotas.filter((c) => c.situacao === "contemplada").length;
   const semLance = cotas.length - contempladas;
   // Recusadas e desclassificadas também contam: o cliente foi contemplado e não quis pagar o lance.

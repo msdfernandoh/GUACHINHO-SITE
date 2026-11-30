@@ -50,20 +50,22 @@ export async function ErpAssembleiasPage({
   searchParams?: Promise<Record<string, string | undefined>>;
 }) {
   const params = await searchParams;
+  const abaAtiva = params?.aba === "contemplacoes" || params?.aba === "clientes-contemplados" ? params.aba : "pedras";
+  const abaPedras = abaAtiva === "pedras";
   const { empresaAtiva } = await getCurrentTenantContext();
   const empresaId = empresaAtiva?.id ?? "";
   const supabase = await createClient();
 
   const [gruposAutorizados, { data: assembleias, error: assembleiasError }, { data: canWrite }] =
     await Promise.all([
-      listarGruposParaAssembleias(supabase, empresaId),
-      supabase
+      abaAtiva === "clientes-contemplados" ? [] : listarGruposParaAssembleias(supabase, empresaId),
+      abaPedras ? supabase
         .from("erp_assembleias_grupo")
         .select("id,grupo_id,data_assembleia,numero_assembleia,pedra_sorteada,observacao,created_at")
         .eq("empresa_id", empresaId)
         .order("data_assembleia", { ascending: false })
-        .order("created_at", { ascending: false }),
-      supabase.rpc("can_write_tenant_internal", { p_empresa_id: empresaId }),
+        .order("created_at", { ascending: false }) : { data: [], error: null },
+      abaPedras ? supabase.rpc("can_write_tenant_internal", { p_empresa_id: empresaId }) : { data: false },
     ]);
 
   if (assembleiasError) throw new Error("Módulo Assembleias/Pedras ainda não está disponível neste ambiente.");
@@ -128,7 +130,6 @@ export async function ErpAssembleiasPage({
   let cotasMapeadas: Array<CotaAssembleia & { grupo_id: string }> = [];
   let atencoes = new Set<string>();
 
-  const abaPedras = params?.aba !== "contemplacoes" && params?.aba !== "clientes-contemplados";
   if (abaPedras && selecionada && grupoIdsDoEvento.length > 0) {
     const [{ data: cotas }, { data: marcadas }] = await Promise.all([
       supabase
@@ -215,7 +216,6 @@ export async function ErpAssembleiasPage({
       ? gruposApurados.filter((g) => g.grupoId === grupoFiltro)
       : gruposVisiveis;
 
-  const abaAtiva = params?.aba === "contemplacoes" || params?.aba === "clientes-contemplados" ? params.aba : "pedras";
   const resumoPorGrupo = abaAtiva === "pedras" && gruposExibidos.length
     ? await resumoGruposAssembleia(
         supabase,
@@ -249,6 +249,7 @@ export async function ErpAssembleiasPage({
             <Link
               key={id}
               href={`/erp/assembleias?aba=${id}`}
+              prefetch={false}
               className={`whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold transition md:px-4 ${
                 abaAtiva === id ? "bg-white text-blue-700 shadow-sm" : "text-slate-600 hover:text-slate-900"
               }`}

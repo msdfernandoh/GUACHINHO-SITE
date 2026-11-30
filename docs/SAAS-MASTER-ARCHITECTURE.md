@@ -5093,3 +5093,8 @@ O PDF usa a pedra registrada por assembleia como referência da distância e da 
 ### Modelo do extrato em PDF
 
 O download no ERP e o anexo da régua usam o modelo com capa, resumo, detalhes e encerramento. A tabela mantém a pedra sorteada como referência. [Relatório da restauração](relatorios-fases/EXTRATO-PDF-RESTAURAR-LAYOUT-2026-11-30.md).
+
+
+### Desempenho das consultas de assembleias
+
+A leitura dos resultados reaproveita o conjunto autorizado de grupos por consulta. [Relatório de desempenho](relatorios-fases/ASSEMBLEIAS-DESEMPENHO-2026-11-30.md).

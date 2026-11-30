@@ -212,17 +212,23 @@ export async function listarClientesContempladosAction(): Promise<ClienteContemp
   const { supabase, empresaId } = await requireAssembleias(false);
   const grupos = await listarGruposParaAssembleias(supabase, empresaId);
   const ids = grupos.map((grupo) => grupo.id);
-  const [carteira, resultados, recusasRes] = await Promise.all([
+  const [carteira, recusasRes] = await Promise.all([
     carregarCarteiraContemplacoes(supabase, empresaId, ids),
-    carregarResultados(supabase, ids),
     supabase.from("cota_contemplacao_recusas").select("id,grupo_id,numero_cota,assembleia_data,modalidade").eq("empresa_id", empresaId),
   ]);
+  if (recusasRes.error) throw new Error("Não foi possível consultar as recusas de contemplação.");
+
+  const chavesCarteira = new Set(carteira.map(cota => `${cota.grupo_id}:${normalizarCotaContemplacao(cota.numero_cota)}`));
+  const resultados = await carregarResultados(supabase, [...new Set(carteira.map(cota => cota.grupo_id))]);
+  const linhasCarteira = linhasResultado(resultados).filter(linha =>
+    chavesCarteira.has(`${linha.grupo_id}:${normalizarCotaContemplacao(linha.cota)}`),
+  );
   const recusas = new Map((recusasRes.data ?? []).map((r) => [chaveRecusa(r.grupo_id, r.numero_cota, r.assembleia_data), r]));
 
   const codigoPorGrupo = new Map(grupos.map((grupo) => [grupo.id, grupo.codigo_grupo]));
   const porCota = new Map<string, Omit<ClienteContemplado, "id">>();
 
-  for (const linha of identificarContemplacoesDaCarteira(linhasResultado(resultados), carteira, { incluirDesclassificadas: true })) {
+  for (const linha of identificarContemplacoesDaCarteira(linhasCarteira, carteira, { incluirDesclassificadas: true })) {
     if (!linha.cliente_nosso_nome) continue;
     const cota = normalizarCotaContemplacao(linha.cota);
     const data = linha.assembleia_data.slice(0, 10);

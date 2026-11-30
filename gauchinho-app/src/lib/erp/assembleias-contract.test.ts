@@ -34,7 +34,7 @@ describe("contrato Assembleias/Pedras ERP", () => {
 
   it("permite registrar assembleia para todos os grupos e lista clientes mais próximos por grupo", () => {
     expect(page).toContain('value="TODOS"');
-    expect(page).toContain("Todos os grupos autorizados");
+    expect(read("src/components/erp/assembleias/erp-assembleias-form.tsx")).toContain("Todos os grupos autorizados");
     expect(page).toContain("agruparCotasPorGrupo");
     expect(page).toContain("Diferença da pedra");
   });
