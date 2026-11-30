@@ -5073,3 +5073,8 @@ A conexão SaaS reaproveita, quando disponível, a URI gerada pelo diálogo do S
 ### Características e lances Racon — 30/11/2026
 
 As tabelas comerciais alimentam as observações, a ordem das contemplações e os modelos de simulação de lance do catálogo. A procedência e a validação constam no [relatório de características e lances](relatorios-fases/RACON-CARACTERISTICAS-LANCES-2026-11-30.md).
+
+
+### Permissões individuais do Extrato de Clientes — 30/11/2026
+
+O banco aceita Extrato de Clientes nas permissões individuais dos vínculos por empresa. O [relatório de acessos ERP](relatorios-fases/ERP-ACESSOS-EXTRATO-2026-11-30.md) registra a origem e a validação.

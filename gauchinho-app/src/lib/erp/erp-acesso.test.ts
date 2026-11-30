@@ -1,5 +1,8 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  ERP_ACCESS_ITEMS,
   canAccessErpRoute,
   canAuthorizedAccessErpRoute,
   resolveAuthorizedErpUserAccess,
@@ -124,4 +127,18 @@ describe("matriz canônica de papel e permissões do ERP", () => {
       }),
     ).toEqual(["painel", "relatorios", "metas"]);
   });
+});
+
+it("aceita no banco todos os menus exibidos no formulário de usuários", () => {
+  const migration = readFileSync(resolve(process.cwd(), "../supabase/migrations/20261130213820_aceitar_extrato_clientes_acessos_erp.sql"), "utf8");
+  const ids = Array.from(migration.matchAll(/'([a-z-]+)'/g), ([, id]) => id).sort();
+  expect(ids).toEqual(ERP_ACCESS_ITEMS.map(({ id }) => id).sort());
+});
+
+it("autoriza os três menus selecionados para um admin de empresa", () => {
+  const tenant = { habilitado: true, modulos: ["vendas", "financeiro", "whatsapp"] } as const;
+  const selecionados = ["extrato-clientes", "whatsapp", "conta-corrente-socios"];
+  expect(resolveAuthorizedErpUserAccess(
+    { ...tenant, modulos: [...tenant.modulos] }, selecionados, { papelCodigo: "admin_empresa" },
+  ).sort()).toEqual(selecionados.sort());
 });
