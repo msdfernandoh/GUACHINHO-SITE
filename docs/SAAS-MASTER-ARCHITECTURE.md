@@ -5078,3 +5078,8 @@ As tabelas comerciais alimentam as observações, a ordem das contemplações e 
 ### Permissões individuais do Extrato de Clientes — 30/11/2026
 
 O banco aceita Extrato de Clientes nas permissões individuais dos vínculos por empresa. O [relatório de acessos ERP](relatorios-fases/ERP-ACESSOS-EXTRATO-2026-11-30.md) registra a origem e a validação.
+
+
+### Sessão de conexão do WhatsApp — 30/11/2026
+
+O ERP aguarda brevemente o evento de sessão do Embedded Signup quando o código chega primeiro, conforme o [relatório de captura da conta](relatorios-fases/WHATSAPP-SESSAO-WABA-2026-11-30.md).

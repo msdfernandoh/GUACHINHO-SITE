@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { abrirLoginMeta } from "@/lib/whatsapp/cloud-api/retorno-sdk-meta";
-import { erroSignup } from "@/lib/whatsapp/cloud-api/validation";
+import { lerSessaoMeta, aguardarAtivosMeta } from "@/lib/whatsapp/cloud-api/signup-session";
+import { metaId, erroSignup } from "@/lib/whatsapp/cloud-api/validation";
 type Meta = {
     appId: string;
     configId: string;
@@ -37,6 +38,8 @@ export default function ConectarClient({ token, instancia, meta, retorno }: {
         waba_id?: string;
         phone_number_id?: string;
     }>({});
+    const esperandoEvento = useRef<(() => void) | null>(null);
+    const tentando = useRef(false);
     const erroRef = useRef("");
     const alive = useRef(true);
     useEffect(() => {
@@ -56,34 +59,51 @@ export default function ConectarClient({ token, instancia, meta, retorno }: {
         }
         return () => { alive.current = false; };
     }, [meta.appId, meta.graphVersion]);
-    useEffect(() => { const listener = (e: MessageEvent) => { if (!["https://www.facebook.com", "https://web.facebook.com"].includes(e.origin))
-        return; try {
-        const d = typeof e.data === "string" ? JSON.parse(e.data) : e.data;
-        if (d?.type !== "WA_EMBEDDED_SIGNUP")
-            return;
-        const error = erroSignup(d);
-        if (error) {
-            erroRef.current = error;
-            setErro(error);
-            setBusy(false);
-            return;
-        }
-        if (["FINISH", "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING", "FINISH_ONLY_WABA"].includes(d.event)) {
-            const anterior = eventRef.current;
-            const waba = d.data?.waba_id ?? anterior.waba_id;
+    useEffect(() => {
+        const listener = (event: MessageEvent) => {
+            if (!tentando.current) return;
+            const sessao = lerSessaoMeta(event);
+            if (!sessao) return;
+            const erro = erroSignup(sessao);
+            if (erro) {
+                if (eventRef.current.waba_id) return;
+                erroRef.current = erro;
+                esperandoEvento.current?.();
+                if (!envioEmCurso.current) {
+                    tentando.current = false;
+                    setErro(erro);
+                    setBusy(false);
+                }
+                return;
+            }
+            if (!["FINISH", "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING", "FINISH_ONLY_WABA", "FINISH_GRANT_ONLY_API_ACCESS"].includes(sessao.event)) return;
+            const waba = metaId.safeParse(sessao.data?.waba_id);
+            const telefone = metaId.safeParse(sessao.data?.phone_number_id);
+            if (!waba.success) return;
             eventRef.current = {
-                waba_id: waba,
-                phone_number_id: d.data?.phone_number_id ?? (anterior.waba_id === waba ? anterior.phone_number_id : undefined),
+                waba_id: waba.data,
+                phone_number_id: telefone.success ? telefone.data : undefined,
             };
-        }
-    }
-    catch { } }; window.addEventListener("message", listener); return () => window.removeEventListener("message", listener); }, []);
+            esperandoEvento.current?.();
+        };
+        window.addEventListener("message", listener);
+        return () => {
+            window.removeEventListener("message", listener);
+            esperandoEvento.current?.();
+        };
+    }, []);
     async function concluir(code: string, redirectUri?: string) { try {
         if (!alive.current || envioEmCurso.current)
             return;
         if (erroRef.current)
             throw new Error(erroRef.current);
         envioEmCurso.current = true;
+        if (!eventRef.current.waba_id) {
+            await aguardarAtivosMeta(concluirEspera => { esperandoEvento.current = concluirEspera; });
+            esperandoEvento.current = null;
+        }
+        if (!alive.current) return;
+        if (erroRef.current && !eventRef.current.waba_id) throw new Error(erroRef.current);
         setTentativaEnviada(true);
         const res = await fetch("/api/erp/whatsapp/conectar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ t: token, instancia_id: instancia.id, code, redirect_uri: redirectUri, ...eventRef.current }) });
         const j = await res.json();
@@ -97,10 +117,12 @@ export default function ConectarClient({ token, instancia, meta, retorno }: {
         setErro(e instanceof Error ? e.message : "Falha na conexão.");
     }
     finally {
+        tentando.current = false;
+        if (!tentativaEnviada && erroRef.current && !eventRef.current.waba_id) envioEmCurso.current = false;
         setBusy(false);
     } }
-    function conectar() { if (!window.FB || envioEmCurso.current)
-        return; setErro(""); erroRef.current = ""; eventRef.current = {}; setBusy(true); try {
+    function conectar() { if (!window.FB || tentando.current || envioEmCurso.current)
+        return; setErro(""); erroRef.current = ""; eventRef.current = {}; tentando.current = true; setBusy(true); try {
         let retornoSdk: string | undefined;
         const sdk = window.FB;
         abrirLoginMeta(meta.appId, () => sdk.login((r: unknown) => { const code = (r as {
@@ -111,11 +133,13 @@ export default function ConectarClient({ token, instancia, meta, retorno }: {
             void concluir(code, retornoSdk);
         }
         else {
+            tentando.current = false;
             setBusy(false);
             setTimeout(() => setErro(erroRef.current || "A Meta não autorizou a conexão. Reabra pelo ERP para tentar novamente."), 350);
         } }, { config_id: meta.configId, response_type: "code", override_default_response_type: true, extras: { setup: {}, ...(instancia.coexistencia ? { featureType: "whatsapp_business_app_onboarding" } : {}), sessionInfoVersion: "3" } }), uri => { retornoSdk = uri; });
     }
     catch {
+        tentando.current = false;
         setErro("Não foi possível abrir a Meta. Libere popups e tente novamente.");
         setBusy(false);
     } }

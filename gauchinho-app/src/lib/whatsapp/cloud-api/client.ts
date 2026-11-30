@@ -59,7 +59,7 @@ export async function confirmarContaPeloToken(app: MetaAppConfig, token: string,
         .flatMap(p => p.target_ids ?? [])
         .filter(id => metaId.safeParse(id).success))];
     if (!contas.length || contas.length > 20)
-        throw new Error("A autorização não identificou a conta WhatsApp. Confirme a conta e o número no painel da Meta.");
+        throw new Error("A Meta aceitou a autorização, mas não compartilhou a conta WhatsApp com o ERP. Abra uma nova tentativa e conclua a seleção do número cadastrado até o botão Finalizar.");
     const resultados = await Promise.all(contas.map(async waba => {
         const lista = await listarTelefonesMeta(app, waba, token);
         if (lista.paging?.next)
