@@ -5063,3 +5063,8 @@ A formalização de proposta com vários grupos exige selecionar a opção aceit
 ### Seguro do grupo 1563 — 30/11/2026
 
 A edição operacional preserva decimais no seguro com ponto ou vírgula. A auditoria e a correção de produção constam no [relatório do grupo 1563](relatorios-fases/GRUPOS-SEGURO-1563-2026-11-30.md).
+
+
+### Retorno do Embedded Signup da Meta — 30/11/2026
+
+A conexão SaaS reaproveita, quando disponível, a URI gerada pelo diálogo do SDK na troca do código. O fluxo e a validação estão no [relatório de conexão](relatorios-fases/WHATSAPP-RETORNO-SDK-2026-11-30.md).

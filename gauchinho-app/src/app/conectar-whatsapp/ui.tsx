@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import { abrirLoginMeta } from "@/lib/whatsapp/cloud-api/retorno-sdk-meta";
 import { erroSignup } from "@/lib/whatsapp/cloud-api/validation";
 type Meta = {
     appId: string;
@@ -77,14 +78,14 @@ export default function ConectarClient({ token, instancia, meta, retorno }: {
         }
     }
     catch { } }; window.addEventListener("message", listener); return () => window.removeEventListener("message", listener); }, []);
-    async function concluir(code: string) { try {
+    async function concluir(code: string, redirectUri?: string) { try {
         if (!alive.current || envioEmCurso.current)
             return;
         if (erroRef.current)
             throw new Error(erroRef.current);
         envioEmCurso.current = true;
         setTentativaEnviada(true);
-        const res = await fetch("/api/erp/whatsapp/conectar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ t: token, instancia_id: instancia.id, code, ...eventRef.current }) });
+        const res = await fetch("/api/erp/whatsapp/conectar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ t: token, instancia_id: instancia.id, code, redirect_uri: redirectUri, ...eventRef.current }) });
         const j = await res.json();
         if (!res.ok)
             throw new Error(j.error || "Falha ao conectar.");
@@ -100,17 +101,19 @@ export default function ConectarClient({ token, instancia, meta, retorno }: {
     } }
     function conectar() { if (!window.FB || envioEmCurso.current)
         return; setErro(""); erroRef.current = ""; eventRef.current = {}; setBusy(true); try {
-        window.FB.login((r: unknown) => { const code = (r as {
+        let retornoSdk: string | undefined;
+        const sdk = window.FB;
+        abrirLoginMeta(meta.appId, () => sdk.login((r: unknown) => { const code = (r as {
             authResponse?: {
                 code?: string;
             };
         })?.authResponse?.code; if (code) {
-            void concluir(code);
+            void concluir(code, retornoSdk);
         }
         else {
             setBusy(false);
             setTimeout(() => setErro(erroRef.current || "A Meta não autorizou a conexão. Reabra pelo ERP para tentar novamente."), 350);
-        } }, { config_id: meta.configId, response_type: "code", override_default_response_type: true, extras: { setup: {}, ...(instancia.coexistencia ? { featureType: "whatsapp_business_app_onboarding" } : {}), sessionInfoVersion: "3" } });
+        } }, { config_id: meta.configId, response_type: "code", override_default_response_type: true, extras: { setup: {}, ...(instancia.coexistencia ? { featureType: "whatsapp_business_app_onboarding" } : {}), sessionInfoVersion: "3" } }), uri => { retornoSdk = uri; });
     }
     catch {
         setErro("Não foi possível abrir a Meta. Libere popups e tente novamente.");

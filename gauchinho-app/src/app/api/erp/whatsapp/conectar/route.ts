@@ -8,8 +8,9 @@ import { autorizarLinkConexao } from "@/lib/whatsapp/cloud-api/connection-access
 import { trocarCodePorToken, validarAtivos, confirmarContaPeloToken, assinarWaba, sincronizarCoexistencia } from "@/lib/whatsapp/cloud-api/client";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { metaId, numerosConferem, uuid } from "@/lib/whatsapp/cloud-api/validation";
+import { retornoSdkMeta } from "@/lib/whatsapp/cloud-api/retorno-sdk-meta";
 export const runtime = "nodejs";
-const schema = z.object({ t: z.string().max(3000).optional(), instancia_id: uuid, code: z.string().min(1).max(4000), waba_id: metaId.optional(), phone_number_id: metaId.optional() })
+const schema = z.object({ t: z.string().max(3000).optional(), instancia_id: uuid, code: z.string().min(1).max(4000), redirect_uri: z.string().max(2048).optional(), waba_id: metaId.optional(), phone_number_id: metaId.optional() })
     .refine(b => Boolean(b.t || b.waba_id));
 export async function POST(request: Request) {
     let tentativa: Awaited<ReturnType<typeof getInstancia>> | null = null;
@@ -42,8 +43,10 @@ export async function POST(request: Request) {
         }
         if (instancia.status === "suspenso" || instancia.status === "conectado" || !instancia.modelo?.ativo || instancia.modelo.modo === "meta_teste")
             throw new Error("Instância indisponível para conexão.");
+        const redirectUri = b.t && b.redirect_uri ? retornoSdkMeta(b.redirect_uri, app.origem) : undefined;
+        if (b.redirect_uri && !redirectUri) throw new Error("Endereço de retorno da Meta inválido. Abra uma nova conexão pelo ERP.");
         tentativa = instancia;
-        const { access_token, expires_in } = await trocarCodePorToken(b.code, app).catch((erro: unknown) => {
+        const { access_token, expires_in } = await trocarCodePorToken(b.code, app, redirectUri).catch((erro: unknown) => {
             if (erro instanceof Error && /\(código 100, subcódigo 36008[,)]/.test(erro.message)) {
                 const trace = erro.message.match(/, fbtrace ([A-Za-z0-9_-]{1,64})\)/)?.[1];
                 throw new Error("A Meta recusou o código de autorização (100/36008). Confira o domínio e a URI de redirecionamento do Facebook Login for Business antes de iniciar uma nova conexão." + (trace ? " Referência Meta: " + trace : ""));

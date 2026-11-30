@@ -39,3 +39,11 @@ describe("cliente oficial Meta",()=>{
  it("troca code no corpo e mantém segredo fora da URL",async()=>{fetchMock.mockResolvedValue(response({access_token:"fixture-result"}));expect(await trocarCodePorToken("fixture-code",app)).toEqual({access_token:"fixture-result"});expect(fetchMock.mock.calls[0][0]).toBe("https://graph.facebook.com/v26.0/oauth/access_token");const req=fetchMock.mock.calls[0][1];expect(req.method).toBe("POST");expect(req.headers.Authorization).toBeUndefined();expect(Object.fromEntries(new URLSearchParams(req.body))).toEqual({client_id:app.appId,client_secret:app.appSecret,code:"fixture-code"});});
  it("recusa phone_number_id que não pertence à WABA autorizada",async()=>{fetchMock.mockImplementation(async()=>response({data:[{id:"outro",display_phone_number:"+5566999991234"}]}));await expect(validarAtivos(app,"555555","777777","fixture-token")).rejects.toThrow("não encontrado");});
 });
+
+it("envia o retorno da tentativa no corpo da troca", async () => {
+    fetchMock.mockResolvedValue(response({ access_token: "fixture-result" }));
+    const uri = "https://staticxx.facebook.com/x/connect/xd_arbiter/?version=46#cb=abc&frame=def";
+    await trocarCodePorToken("fixture-code", app, uri);
+    expect(fetchMock.mock.calls[0][0]).not.toContain("?");
+    expect(new URLSearchParams(fetchMock.mock.calls[0][1].body).get("redirect_uri")).toBe(uri);
+});
