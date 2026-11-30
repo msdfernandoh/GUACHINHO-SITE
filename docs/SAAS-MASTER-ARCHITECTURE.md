@@ -1,5 +1,9 @@
 # ARQUITETURA MASTER SAAS MULTIEMPRESA — GAUCHINHO SITE
 
+### WhatsApp: Referrer-Policy strict-origin na conexão (29/11/2026, 21h)
+
+Ver WHATSAPP-OAUTH-36008-2026-11-29.md.
+
 ### WhatsApp: troca OAuth no formato form-urlencoded (29/11/2026, noite)
 
 Troca do código sem Bearer e sem JSON; ver WHATSAPP-OAUTH-36008-2026-11-29.md.
