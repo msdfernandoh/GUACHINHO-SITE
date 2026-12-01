@@ -4,12 +4,11 @@ import { Settings2 } from "lucide-react";
 import type { GrupoConsorcio, GrupoCota, GrupoModalidadeLance } from "@/lib/types";
 import { grupoUsaSeguroNaParcela } from "@/lib/grupos/calculos";
 import {
-  formatPrazoGrupo,
   labelModalidadeParcelaLinha,
   listarPercentuaisParcelaReduzida,
   type ConfigLinhaSimulacaoGrupo,
 } from "@/lib/grupos/simulacao-linha";
-import { tooltipPrazoAutomatico } from "@/lib/grupos/prazos";
+import { calcularPrazoAssembleiasGrupo, formatDataBr } from "@/lib/grupos/prazos";
 import { cn } from "@/lib/utils/cn";
 import { Button } from "@/components/ui/form-primitives";
 import { GrupoRowAdjustments } from "@/components/public/grupos/grupo-row-adjustments";
@@ -28,7 +27,7 @@ import {
 } from "@/components/public/grupos/use-grupo-linha";
 import { GrupoEmbutidoSelect, GrupoRecursoProprioCell } from "@/components/public/grupos/grupo-lance-cells";
 import { grupoEmFormacao } from "@/lib/grupos/em-formacao";
-import { descricaoReajusteAnual } from "@/lib/grupos/reajuste-anual";
+import { descricaoReajusteAnual, reajusteAnualProximo } from "@/lib/grupos/reajuste-anual";
 
 export type GrupoRowProps = {
   grupo: GrupoConsorcio;
@@ -97,6 +96,7 @@ export function GrupoRow({
       >
         <Td className="min-w-[72px]">
           <div className="font-semibold text-amber-400">{grupo.codigo_grupo}</div>
+          <TagReajusteProximo grupo={grupo} />
           {descricaoReajusteAnual(grupo) ? <span className="mt-1 block max-w-[130px] whitespace-normal text-[9px] leading-tight text-zinc-400">{descricaoReajusteAnual(grupo)}</span> : null}
           {emFormacao ? <span className="grupo-em-formacao mt-1 block w-fit rounded bg-[var(--tenant-secondary,#0c2340)] px-1.5 py-px text-[9px] font-semibold text-white">Em Formação</span> : null}
           {grupo.vagas_disponiveis != null ? (
@@ -366,9 +366,9 @@ export function GrupoRow({
         <Td>
           <span
             className="font-mono text-[11px] text-zinc-400"
-            title={tooltipPrazoAutomatico(grupo) ?? "Total / restante / realizadas"}
+            title={"Total / restantes / assembleias realizadas"}
           >
-            {formatPrazoGrupo(grupo)}
+            {formatarPrazoAssembleias(grupo)}
           </span>
         </Td>
 
@@ -411,9 +411,25 @@ export function GrupoPrazoCell({ grupo }: { grupo: GrupoConsorcio }) {
   return (
     <span
       className="whitespace-nowrap font-mono text-xs text-zinc-300"
-      title={tooltipPrazoAutomatico(grupo) ?? "Total / restantes / realizadas"}
+      title={"Total / restantes / assembleias realizadas"}
     >
-      {formatPrazoGrupo(grupo)}
+      {formatarPrazoAssembleias(grupo)}
+    </span>
+  );
+}
+
+function formatarPrazoAssembleias(grupo: GrupoConsorcio) {
+  const prazo = calcularPrazoAssembleiasGrupo(grupo);
+  return `${prazo.prazoTotal || "—"} / ${prazo.prazoRestanteAtual} / ${prazo.parcelasRealizadasAtuais}`;
+}
+
+function TagReajusteProximo({ grupo }: { grupo: GrupoConsorcio }) {
+  const reajuste = reajusteAnualProximo(grupo);
+  if (!reajuste) return null;
+  return (
+    <span className="mt-1 block w-fit rounded bg-amber-100 px-1.5 py-px text-[9px] font-semibold text-amber-900"
+      title={`Reajuste anual previsto para ${formatDataBr(reajuste.data)}`}>
+      {reajuste.dias === 0 ? "Reajuste previsto hoje" : `Reajuste próximo · ${reajuste.dias} d`}
     </span>
   );
 }

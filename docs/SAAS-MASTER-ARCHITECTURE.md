@@ -5098,3 +5098,8 @@ O download no ERP e o anexo da régua usam o modelo com capa, resumo, detalhes e
 ### Desempenho das consultas de assembleias
 
 A leitura dos resultados reaproveita o conjunto autorizado de grupos por consulta. [Relatório de desempenho](relatorios-fases/ASSEMBLEIAS-DESEMPENHO-2026-11-30.md).
+
+
+### Assembleias e reajustes no catálogo público
+
+A tabela pública usa a contagem oficial de assembleias gravada pelo robô. O aviso de reajuste usa o aniversário do grupo e a janela de 60 dias. [Relatório da atualização](relatorios-fases/ASSEMBLEIAS-CATALOGO-REAJUSTE-2026-12-01.md).

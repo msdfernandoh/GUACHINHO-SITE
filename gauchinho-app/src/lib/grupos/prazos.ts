@@ -200,6 +200,18 @@ export type GrupoCicloDatas = {
  * término = início + prazo total (meses cadastrados no grupo).
  * Também consolida participantes (capacidade total), vagas disponíveis e prazos.
  */
+export function calcularPrazoAssembleiasGrupo(grupo: Partial<GrupoConsorcio>) {
+  const prazo = calcularPrazoGrupoFromRow(grupo as GrupoConsorcio);
+  const ultima = grupo.ultima_assembleia_numero;
+  if (ultima == null || !Number.isSafeInteger(ultima) || ultima < 0) return prazo;
+
+  return {
+    ...prazo,
+    parcelasRealizadasAtuais: ultima,
+    prazoRestanteAtual: prazo.prazoTotal > 0 ? Math.max(0, prazo.prazoTotal - ultima) : prazo.prazoRestanteAtual,
+  };
+}
+
 export function calcularCicloGrupoDatas(
   grupo: Partial<GrupoConsorcio>,
 ): GrupoCicloDatas {
@@ -218,7 +230,7 @@ export function calcularCicloGrupoDatas(
       ? Math.floor(Number(grupo.prazo_total))
       : null;
 
-  const prazoCalc = calcularPrazoGrupoFromRow(grupo as GrupoConsorcio);
+  const prazoCalc = calcularPrazoAssembleiasGrupo(grupo);
   const parcelasRealizadas = prazoCalc.prazoTotal > 0 ? prazoCalc.parcelasRealizadasAtuais : 0;
   const prazoRestante =
     prazoCalc.prazoTotal > 0

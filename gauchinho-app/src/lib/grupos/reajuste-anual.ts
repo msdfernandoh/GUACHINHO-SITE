@@ -205,3 +205,26 @@ export function calcularPropagacaoCotaBase<T extends { id: string; valor_credito
 
   return { percentualCalculado: percentual, cotasAtualizadas };
 }
+
+/** Data prevista pelo aniversário da primeira assembleia, em dias de calendário. */
+export function reajusteAnualProximo(
+  grupo: GrupoReajusteAnualInput,
+  referencia = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Cuiaba" }).format(new Date()),
+): { dias: number; data: string } | null {
+  const temRegra = (grupo.tipo_reajuste_anual === "FIXO" && Number(grupo.reajuste_anual_percentual) > 0)
+    || (grupo.tipo_reajuste_anual === "VARIAVEL" && Boolean(grupo.reajuste_anual_indice?.trim()));
+  if (!temRegra || !grupo.data_primeira_assembleia) return null;
+
+  const inicio = new Date(grupo.data_primeira_assembleia);
+  const hoje = new Date(referencia + "T00:00:00Z");
+  if (!Number.isFinite(inicio.getTime()) || !Number.isFinite(hoje.getTime())) return null;
+  const mes = inicio.getUTCMonth();
+  const dia = inicio.getUTCDate();
+  const aniversario = (ano: number) =>
+    Date.UTC(ano, mes, Math.min(dia, new Date(Date.UTC(ano, mes + 1, 0)).getUTCDate()));
+  let ano = Math.max(inicio.getUTCFullYear() + 1, hoje.getUTCFullYear());
+  if (aniversario(ano) < hoje.getTime()) ano++;
+  const data = aniversario(ano);
+  const dias = (data - hoje.getTime()) / 86400000;
+  return dias <= 60 ? { dias, data: new Date(data).toISOString().slice(0, 10) } : null;
+}
