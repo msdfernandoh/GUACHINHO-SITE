@@ -44,7 +44,15 @@ export function ImportarCotas({ usuario, agioPadrao: agioIni, agioAuto: autoIni,
         const XLSX = await import("xlsx");
         const wb = XLSX.read(await f.arrayBuffer(), { type: "array" });
         const aba = wb.Sheets[wb.SheetNames[0]];
-        setTexto(XLSX.utils.sheet_to_csv(aba, { FS: "\t", blankrows: false }));
+        // Lê os valores brutos (não o texto formatado: "R$ 311,000.00" virava R$ 311,00)
+        // e descarta colunas vazias (tabelas do Excel esticadas até Coluna16376).
+        const linhas = XLSX.utils.sheet_to_json<unknown[]>(aba, { header: 1, raw: true, defval: "", blankrows: false });
+        const vazio = (v: unknown) => v === "" || v == null || /^Coluna\d+$/i.test(String(v).trim());
+        const cols = new Set<number>();
+        for (const l of linhas) l.forEach((v, i) => { if (!vazio(v)) cols.add(i); });
+        const idx = [...cols].sort((a, b) => a - b);
+        const cel = (v: unknown) => typeof v === "number" ? String(Math.round(v * 100) / 100).replace(".", ",") : String(v ?? "").replace(/[\t\r\n]+/g, " ").trim();
+        setTexto(linhas.map((l) => idx.map((i) => cel(l[i])).join("\t")).filter((s) => s.replace(/\t/g, "").trim()).join("\n"));
       } catch {
         setMsg("⚠️ Não consegui ler a planilha. Copie e cole as linhas.");
       }
