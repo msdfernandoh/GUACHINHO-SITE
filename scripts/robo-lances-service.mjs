@@ -925,10 +925,8 @@ export async function executarRoboLances({
       // Regra do Usuário:
       // "lance fixo sempre 1,1234 + que o lance embutido para todos clientes. Exemplo desse grupo 1273 cota 209: embutido maximo de 25% ai o livre 26,1234"
       const livrePctConfigurado = estrategiaCota?.lance_livre_percentual == null ? null : Number(estrategiaCota.lance_livre_percentual)
-      const livrePctSolicitado = livrePctConfigurado ?? calcularRegraLanceLivre(embutidoLivreConfigurado).livrePct
-      const livrePctCalculado = dadosTelaLance.lanceMaximoPct
-        ? Math.min(livrePctSolicitado, dadosTelaLance.lanceMaximoPct)
-        : livrePctSolicitado
+      // Preserve o percentual autorizado na estratégia; o portal valida o limite da oferta.
+      const livrePctCalculado = livrePctConfigurado ?? calcularRegraLanceLivre(embutidoLivreConfigurado).livrePct
       const embutidoLivrePct = calcularEmbutidoValido(livrePctCalculado, embutidoLivreConfigurado)
       if (dryRun) {
         log(`[TESTE] Grupo ${item.numero_grupo} / Cota ${item.numero_cota}: tela de oferta carregada e parâmetros lidos. Nenhuma oferta confirmada.`)

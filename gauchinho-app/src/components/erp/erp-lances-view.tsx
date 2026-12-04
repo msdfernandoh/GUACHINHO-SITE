@@ -97,8 +97,8 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
     setFormSegundoFixo(cota.estrategia?.segundoLanceFixoAtivo ?? false);
     setFormFidelidade(cota.estrategia?.lanceFidelidadeAtivo ?? false);
     setFormLivre(cota.estrategia?.lanceLivreAtivo ?? false);
-    const percentualLivre = cota.estrategia?.lanceLivrePercentual ?? cota.grupo.lanceLivreMaximoPercentual;
-    setFormLivreUsarMaximo(Boolean(cota.grupo.lanceLivreMaximoPercentual && cota.estrategia?.lanceLivrePercentual && Math.abs(cota.estrategia.lanceLivrePercentual - cota.grupo.lanceLivreMaximoPercentual) <= 0.0001));
+    const percentualLivre = cota.estrategia?.lanceLivrePercentual;
+    setFormLivreUsarMaximo(false);
     setFormLivrePercentual(percentualLivre?.toString() ?? "");
     setFormLivreValor(
       cota.estrategia?.lanceLivreValor?.toString() ??
@@ -1011,7 +1011,7 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
                     <div className="space-y-1.5 pl-6">
                       {selectedCota.grupo.lanceLivreMaximoPercentual && (
                         <div className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-900">
-                          <div className="font-black">Teto máximo do Lance Livre da última assembleia</div>
+                          <div className="font-black">Sugestão de teto pelo histórico da última assembleia</div>
                           <div className="mt-0.5 font-mono">
                             {selectedCota.grupo.lanceLivreMaximoPercentual.toFixed(4)}% = {valorTetoLivre.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
                           </div>
@@ -1026,18 +1026,10 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
                               type="checkbox"
                               name="lance_livre_usar_maximo"
                               checked={formLivreUsarMaximo}
-                              onChange={(e) => {
-                                const usar = e.target.checked;
-                                setFormLivreUsarMaximo(usar);
-                                if (usar) {
-                                  const maximo = selectedCota.grupo.lanceLivreMaximoPercentual!;
-                                  setFormLivrePercentual(maximo.toFixed(4));
-                                  setFormLivreValor(((selectedCota.saldoDevedor * maximo) / 100).toFixed(2));
-                                }
-                              }}
+                              onChange={(e) => setFormLivreUsarMaximo(e.target.checked)}
                               className="h-4 w-4 rounded text-blue-600"
                             />
-                            Usar teto máximo e máximo de embutido ({maxEmbutidoLivre}%)
+                            Usar teto sugerido e embutido máximo ({maxEmbutidoLivre}%)
                           </label>
                         </div>
                       )}
@@ -1045,41 +1037,24 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
                         <div>
                             <div className="flex items-center justify-between gap-2">
                               <span className="text-[10px] text-slate-500 font-bold">Percentual total do lance livre (%)</span>
-                              {selectedCota.grupo.lanceLivreMaximoPercentual && !formLivreUsarMaximo && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const maximo = selectedCota.grupo.lanceLivreMaximoPercentual!;
-                                    setFormLivrePercentual(maximo.toFixed(4));
-                                    setFormLivreValor(((selectedCota.saldoDevedor * maximo) / 100).toFixed(2));
-                                  }}
-                                  className="text-[10px] font-black text-blue-700 hover:underline"
-                                >
-                                  Usar máximo fixo ({selectedCota.grupo.lanceLivreMaximoPercentual.toFixed(4)}%)
-                                </button>
-                              )}
                             </div>
                           <input
                             name="lance_livre_percentual"
-                            value={formLivrePercentual}
+                            value={formLivreUsarMaximo ? selectedCota.grupo.lanceLivreMaximoPercentual?.toFixed(4) ?? "" : formLivrePercentual}
+                            readOnly={formLivreUsarMaximo}
                             onChange={(e) =>
                               handleLivrePercentualChange(e.target.value, selectedCota.saldoDevedor)
                             }
-                            placeholder={selectedCota.grupo.lanceLivreMaximoPercentual ? `Máximo: ${selectedCota.grupo.lanceLivreMaximoPercentual.toFixed(4)}%` : "Ex.: 26"}
-                            max={selectedCota.grupo.lanceLivreMaximoPercentual ?? undefined}
+                            placeholder="Ex.: 26"
                             className="w-full rounded-lg border border-slate-300 p-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-800"
                           />
-                          {selectedCota.grupo.lanceLivreMaximoPercentual && (
-                            <span className="text-[10px] text-slate-500">
-                              Máximo fixo da última assembleia: {selectedCota.grupo.lanceLivreMaximoPercentual.toFixed(4)}%
-                            </span>
-                          )}
                         </div>
                         <div>
                           <span className="text-[10px] text-slate-500 font-bold">Valor total do lance livre (R$)</span>
                           <input
                             name="lance_livre_valor"
-                            value={formLivreValor}
+                            value={formLivreUsarMaximo ? valorTetoLivre.toFixed(2) : formLivreValor}
+                            readOnly={formLivreUsarMaximo}
                             onChange={(e) =>
                               handleLivreValorChange(e.target.value, selectedCota.saldoDevedor)
                             }

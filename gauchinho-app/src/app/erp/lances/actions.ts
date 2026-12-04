@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 import { classificarModalidadesLanceGrupo } from "@/lib/erp/modalidades-lance-grupo";
 import { obterHojeCuiaba } from "@/lib/erp/conta-corrente-periodos";
+import { sugerirTetoLanceLivre } from "@/lib/erp/teto-lance-livre";
 import { carregarResultados } from "@/lib/erp/assembleias-resumo";
 import { indicadoresContemplacoes, normalizarCotaContemplacao, type ResultadoAssembleia } from "@/lib/erp/contemplacoes";
 import { valorCreditoPorCota } from "@/lib/erp/valor-credito-cota";
@@ -139,25 +140,6 @@ function saldoDevedorPorCota(cota: { snapshot_cota?: unknown }, saldoOpcao?: unk
   return Number(snapshot?.saldo_devedor ?? saldoOpcao ?? 0);
 }
 
-function maxLanceLivreUltimaAssembleia(resultados: Array<{ assembleia_numero?: number | null; cotas?: unknown }> | null | undefined): number | null {
-  const linhas = (resultados ?? []).filter((resultado) => Array.isArray(resultado.cotas));
-  if (!linhas.length) return null;
-  const maiorAssembleia = Math.max(...linhas.map((resultado) => Number(resultado.assembleia_numero || 0)));
-  const valores = linhas
-    .filter((resultado) => Number(resultado.assembleia_numero || 0) === maiorAssembleia)
-    .flatMap((resultado) => (resultado.cotas as unknown[]))
-    .filter((cota): cota is Record<string, unknown> => Boolean(cota && typeof cota === "object"))
-    .filter((cota) => String(cota.modalidade ?? "").toUpperCase().includes("LIVRE"))
-    .filter((cota) => !cota.situacao_cota || ["ATIVA", "CONFIRMADA"].includes(String(cota.situacao_cota).toUpperCase()))
-    .map((cota) => Number(cota.percentual_lance))
-    .filter((valor) => Number.isFinite(valor) && valor > 0);
-  if (!valores.length) return null;
-  const primeiro = valores[0];
-  // Só é um máximo fixo quando a última assembleia inteira praticou o mesmo
-  // percentual. Havendo dispersão, não inventamos um teto para a próxima oferta.
-  return valores.every((valor) => Math.abs(valor - primeiro) <= 0.0001) ? primeiro : null;
-}
-
 export type LancesDashboardStats = {
   totalCotas: number;
   comLanceAtivo: number;
@@ -269,7 +251,7 @@ export async function fetchCotasComLancesOperacional(filters?: {
         ? supabase.from("administradoras").select("id, nome").in("id", adminIds)
         : Promise.resolve({ data: [] }),
       grupoIds.length > 0
-        ? supabase.from("grupos_consorcio").select("id, codigo_grupo, permite_lance_embutido, percentual_lance_embutido, tipo_administradora_id, ultima_assembleia_numero, regras_contemplacao").in("id", grupoIds)
+        ? supabase.from("grupos_consorcio").select("id, codigo_grupo, permite_lance_embutido, percentual_lance_embutido, tipo_administradora_id, ultima_assembleia_numero, regras_contemplacao, prazo_total").in("id", grupoIds)
         : Promise.resolve({ data: [] }),
       opcaoCotaIds.length > 0
         ? supabase.from("grupos_cotas").select("id, saldo_devedor").in("id", opcaoCotaIds)
@@ -316,6 +298,7 @@ export async function fetchCotasComLancesOperacional(filters?: {
       const ultima = resultados.find((resultado) => resultado.assembleia_numero === numero);
       return [grupo.id, {
         mediaLanceLivre: indicadoresContemplacoes(resultados, numero, null).media_lance_3m,
+        tetoSugerido: sugerirTetoLanceLivre(ultima, Number(grupo.prazo_total)),
         ultimaAssembleia: ultima ? {
           numero,
           data: ultima.assembleia_data,
@@ -457,7 +440,7 @@ export async function fetchCotasComLancesOperacional(filters?: {
           lanceFidelidadePermitido: modalidades.some((m) => m.tipo === "FIDELIDADE"),
           mediaLanceLivre: indicadoresPorGrupo.get(c.grupo_id)?.mediaLanceLivre ?? null,
           ultimaAssembleia: indicadoresPorGrupo.get(c.grupo_id)?.ultimaAssembleia ?? null,
-          lanceLivreMaximoPercentual: maxLanceLivreUltimaAssembleia(resultadosByGrupo.get(c.grupo_id)),
+          lanceLivreMaximoPercentual: indicadoresPorGrupo.get(c.grupo_id)?.tetoSugerido ?? null,
           proximaAssembleiaData: null,
           tipoNome: tipo?.nome || "Consórcio",
           modalidades,
@@ -698,7 +681,7 @@ async function salvarEstrategiaLanceCompleta(formData: FormData) {
   // Buscar cota para validação de crédito e regras de grupo
   const { data: cota, error: cotaErr } = await adminSupabase
     .from("cotas_definitivas")
-    .select("valor_credito, snapshot_cota, grupo_id, grupo:grupos_consorcio(percentual_lance_embutido,regras_contemplacao, modalidades:grupos_modalidades_lance(nome,ativo,percentual_lance_embutido,ordem))")
+    .select("valor_credito, snapshot_cota, grupo_id, grupo:grupos_consorcio(percentual_lance_embutido,regras_contemplacao,prazo_total,ultima_assembleia_numero, modalidades:grupos_modalidades_lance(nome,ativo,percentual_lance_embutido,ordem))")
     .eq("id", cotaId)
     .eq("empresa_id", empresaAtiva.id)
     .single();
@@ -729,12 +712,12 @@ async function salvarEstrategiaLanceCompleta(formData: FormData) {
     throw new ErroValidacaoLance("Este grupo não possui lance fidelidade habilitado.");
   }
 
-  const { data: resultadosGrupo } = cota.grupo_id
-    ? await adminSupabase.from("grupo_assembleias_resultados").select("assembleia_numero, cotas").eq("grupo_id", cota.grupo_id).order("assembleia_numero", { ascending: false })
-    : { data: [] };
-  const maxLanceLivre = maxLanceLivreUltimaAssembleia(resultadosGrupo as Array<{ assembleia_numero?: number | null; cotas?: unknown }>);
-  if (lanceLivrePercentual && maxLanceLivre && lanceLivrePercentual > maxLanceLivre + 0.0001) {
-    throw new ErroValidacaoLance(`O lance livre informado (${lanceLivrePercentual}%) ultrapassa o máximo registrado na última assembleia (${maxLanceLivre.toFixed(4)}%).`);
+  let maxLanceLivre: number | null = null;
+  if (lanceLivreAtivo && lanceLivreUsarMaximo) {
+    const resultados = cota.grupo_id ? await carregarResultados(adminSupabase, [cota.grupo_id]) : [];
+    const numero = Math.max(Number(grupo?.ultima_assembleia_numero) || 0, resultados[0]?.assembleia_numero ?? 0);
+    maxLanceLivre = sugerirTetoLanceLivre(resultados.find((resultado) => resultado.assembleia_numero === numero), Number(grupo?.prazo_total));
+    if (maxLanceLivre == null) throw new ErroValidacaoLance("A sugestão de teto mudou. Reabra a cota ou desmarque a opção para informar o lance.");
   }
 
   const maxEmbutidoLivre = Math.round(Math.max(
@@ -746,7 +729,7 @@ async function salvarEstrategiaLanceCompleta(formData: FormData) {
   // Só usa automaticamente o teto quando o operador marca essa opção.
   const lanceLivrePercentualEfetivo = lanceLivreAtivo && lanceLivreUsarMaximo && maxLanceLivre ? maxLanceLivre : lanceLivrePercentual;
   const lanceLivreEmbutidoPercentualEfetivo = lanceLivreAtivo && lanceLivreUsarMaximo && maxLanceLivre && maxEmbutidoLivre > 0
-    ? maxEmbutidoLivre
+    ? Math.min(maxEmbutidoLivre, maxLanceLivre)
     : lanceLivreEmbutidoPercentual;
 
   const snapshotCota = cota.snapshot_cota && typeof cota.snapshot_cota === "object" ? (cota.snapshot_cota as Record<string, unknown>) : null;
@@ -758,6 +741,10 @@ async function salvarEstrategiaLanceCompleta(formData: FormData) {
   const lanceLivrePercentualCalculado = lanceLivrePercentualEfetivo ?? (
     lanceLivreValor && saldoDevedor > 0 ? Number(((lanceLivreValor / saldoDevedor) * 100).toFixed(4)) : null
   );
+  if (lanceLivreAtivo && lanceLivrePercentualCalculado != null &&
+    (lanceLivrePercentualCalculado <= 0 || lanceLivrePercentualCalculado > 100)) {
+    throw new ErroValidacaoLance("Informe um percentual de lance livre maior que zero e de até 100%.");
+  }
   const lanceLivreValorEfetivo = lanceLivrePercentualCalculado && saldoDevedor > 0
     ? Number(((saldoDevedor * lanceLivrePercentualCalculado) / 100).toFixed(2))
     : lanceLivreValor;

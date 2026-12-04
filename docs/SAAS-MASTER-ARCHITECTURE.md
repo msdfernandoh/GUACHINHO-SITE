@@ -5143,3 +5143,7 @@ A tela sugere a data de Cuiabá e permite editá-la. O botão de recusa por lanc
 ### Validação e conferência das estratégias de lance
 
 O ERP exibe as validações de salvar a estratégia e solicitar oferta. A listagem identifica a última edição de estratégia e oferece o filtro do dia. Veja o [relatório de conferência](relatorios-fases/LANCES-VALIDACAO-E-ULTIMA-ALTERACAO-2026-12-04.md).
+
+### Sugestão opcional de teto no lance livre
+
+O cálculo usa o avanço do grupo e os lances livres uniformes da última assembleia verificada. A sugestão só é aplicada mediante seleção no formulário. Veja o [relatório do teto opcional](relatorios-fases/LANCES-TETO-OPCIONAL-2026-12-04.md).
