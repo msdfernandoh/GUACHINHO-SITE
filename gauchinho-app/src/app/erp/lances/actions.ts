@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { carregarResultados } from "@/lib/erp/assembleias-resumo";
+import { indicadoresContemplacoes, normalizarCotaContemplacao, type ResultadoAssembleia } from "@/lib/erp/contemplacoes";
 import { valorCreditoPorCota } from "@/lib/erp/valor-credito-cota";
 import { registrarStatusOperacionalCota } from "@/lib/erp/status-operacional-cota";
 import { createClient } from "@/lib/supabase/server";
@@ -37,6 +39,7 @@ export type CotaLanceOperacionalDTO = {
     lanceEmbutidoPercentual: number | null;
     lanceFidelidadePermitido: boolean;
     mediaLanceLivre: number | null;
+    ultimaAssembleia: { numero: number; data: string; cotasSorteadas: number } | null;
     lanceLivreMaximoPercentual: number | null;
     proximaAssembleiaData: string | null;
     tipoNome: string;
@@ -212,8 +215,10 @@ export async function fetchCotasComLancesOperacional(filters?: {
   stats: LancesDashboardStats;
   rows: CotaLanceOperacionalDTO[];
   empresaId: string;
+  podeSolicitarNovaOferta: boolean;
 }> {
-  const { empresaAtiva, usuario } = await requireErpRouteAccess("lances");
+  const { empresaAtiva, usuario, allowedAccess } = await requireErpRouteAccess("lances");
+  const podeSolicitarNovaOferta = allowedAccess.includes("robos");
   const emptyStats: LancesDashboardStats = {
     totalCotas: 0,
     comLanceAtivo: 0,
@@ -225,7 +230,7 @@ export async function fetchCotasComLancesOperacional(filters?: {
 
   try {
     if (!empresaAtiva?.id) {
-      return { stats: emptyStats, rows: [], empresaId: "" };
+      return { stats: emptyStats, rows: [], empresaId: "", podeSolicitarNovaOferta };
     }
 
     const supabase = await createClient();
@@ -267,7 +272,7 @@ export async function fetchCotasComLancesOperacional(filters?: {
 
     const { data: cotasData, error: cotasError } = await cotasQuery;
     if (cotasError || !cotasData || cotasData.length === 0) {
-      return { stats: emptyStats, rows: [], empresaId: empresaAtiva.id };
+      return { stats: emptyStats, rows: [], empresaId: empresaAtiva.id, podeSolicitarNovaOferta };
     }
 
     const cotaIds = cotasData.map((c) => c.id);
@@ -301,7 +306,7 @@ export async function fetchCotasComLancesOperacional(filters?: {
         ? supabase.from("administradoras").select("id, nome").in("id", adminIds)
         : Promise.resolve({ data: [] }),
       grupoIds.length > 0
-        ? supabase.from("grupos_consorcio").select("id, codigo_grupo, permite_lance_embutido, percentual_lance_embutido, tipo_administradora_id").in("id", grupoIds)
+        ? supabase.from("grupos_consorcio").select("id, codigo_grupo, permite_lance_embutido, percentual_lance_embutido, tipo_administradora_id, ultima_assembleia_numero").in("id", grupoIds)
         : Promise.resolve({ data: [] }),
       opcaoCotaIds.length > 0
         ? supabase.from("grupos_cotas").select("id, saldo_devedor").in("id", opcaoCotaIds)
@@ -309,9 +314,7 @@ export async function fetchCotasComLancesOperacional(filters?: {
       grupoIds.length > 0
         ? supabase.from("grupos_modalidades_lance").select("id, grupo_id, nome, percentual_lance_embutido, ativo, ordem").in("grupo_id", grupoIds).eq("ativo", true).order("ordem", { ascending: true })
         : Promise.resolve({ data: [] }),
-      grupoIds.length > 0
-        ? supabase.from("grupo_assembleias_resultados").select("grupo_id, assembleia_numero, cotas").in("grupo_id", grupoIds).order("assembleia_numero", { ascending: false })
-        : Promise.resolve({ data: [] }),
+      carregarResultados(supabase, grupoIds).catch((): ResultadoAssembleia[] => []),
       supabase.from("administradora_tipos").select("id, nome"),
       participanteIds.length > 0
         ? supabase.from("participantes_comerciais").select("id, nome").in("id", participanteIds)
@@ -338,12 +341,27 @@ export async function fetchCotasComLancesOperacional(filters?: {
       lista.push(modalidade);
       modalidadesByGrupo.set(modalidade.grupo_id, lista);
     }
-    const resultadosByGrupo = new Map<string, any[]>();
-    for (const resultado of (resultadosRes.data ?? []) as any[]) {
+    const resultadosByGrupo = new Map<string, ResultadoAssembleia[]>();
+    for (const resultado of resultadosRes) {
       const lista = resultadosByGrupo.get(resultado.grupo_id) ?? [];
       lista.push(resultado);
       resultadosByGrupo.set(resultado.grupo_id, lista);
     }
+    const indicadoresPorGrupo = new Map((gruposRes.data ?? []).map((grupo) => {
+      const resultados = resultadosByGrupo.get(grupo.id) ?? [];
+      const numero = Math.max(Number(grupo.ultima_assembleia_numero) || 0, resultados[0]?.assembleia_numero ?? 0);
+      const ultima = resultados.find((resultado) => resultado.assembleia_numero === numero);
+      return [grupo.id, {
+        mediaLanceLivre: indicadoresContemplacoes(resultados, numero, null).media_lance_3m,
+        ultimaAssembleia: ultima ? {
+          numero,
+          data: ultima.assembleia_data,
+          cotasSorteadas: new Set(ultima.cotas
+            .filter((cota) => cota.situacao_cota === "ATIVA" && cota.modalidade === "SORTEIO" && cota.cota.trim())
+            .map((cota) => normalizarCotaContemplacao(cota.cota))).size,
+        } : null,
+      }] as const;
+    }));
     const tiposMap = new Map((tiposRes.data ?? []).map((t) => [t.id, t]));
     const partMap = new Map((partRes.data ?? []).map((p) => [p.id, p]));
     const estMap = new Map((estrategiasRes.data ?? []).map((e) => [e.cota_definitiva_id, e]));
@@ -457,7 +475,8 @@ export async function fetchCotasComLancesOperacional(filters?: {
           lanceEmbutidoPermitido: Boolean(grupo?.permite_lance_embutido),
           lanceEmbutidoPercentual: grupo?.percentual_lance_embutido ? Math.round(Number(grupo.percentual_lance_embutido)) : null,
           lanceFidelidadePermitido: modalidades.some((m) => m.tipo === "FIDELIDADE"),
-          mediaLanceLivre: null,
+          mediaLanceLivre: indicadoresPorGrupo.get(c.grupo_id)?.mediaLanceLivre ?? null,
+          ultimaAssembleia: indicadoresPorGrupo.get(c.grupo_id)?.ultimaAssembleia ?? null,
           lanceLivreMaximoPercentual: maxLanceLivreUltimaAssembleia(resultadosByGrupo.get(c.grupo_id)),
           proximaAssembleiaData: null,
           tipoNome: tipo?.nome || "Consórcio",
@@ -579,9 +598,9 @@ export async function fetchCotasComLancesOperacional(filters?: {
       allRows = allRows.filter((r) => r.consultor.id === filters.consultorId);
     }
 
-    return { stats, rows: allRows, empresaId: empresaAtiva.id };
+    return { stats, rows: allRows, empresaId: empresaAtiva.id, podeSolicitarNovaOferta };
   } catch {
-    return { stats: emptyStats, rows: [], empresaId: "" };
+    return { stats: emptyStats, rows: [], empresaId: "", podeSolicitarNovaOferta };
   }
 }
 
@@ -794,6 +813,94 @@ export async function salvarEstrategiaLanceCompletaAction(formData: FormData) {
 
   revalidatePath("/erp/lances");
   revalidatePath("/erp");
+  return { cotaId, estrategiaAtualizadaEm: String(dadosUpsert.updated_at) };
+}
+
+export async function solicitarNovaOfertaLanceAction(cotaId: string, estrategiaAtualizadaEm: string) {
+  const { empresaAtiva, usuario, allowedAccess } = await requireErpRouteAccess("lances");
+  if (!allowedAccess.includes("robos")) throw new Error("Sua conta não tem acesso à execução de robôs.");
+  if (!/^[a-f0-9-]{36}$/i.test(cotaId) || !Number.isFinite(Date.parse(estrategiaAtualizadaEm))) {
+    throw new Error("Selecione uma cota com estratégia salva.");
+  }
+
+  const supabase = await createClient();
+  const { data: cota, error: cotaError } = await supabase.from("cotas_definitivas")
+    .select("id, numero_cota, status, contemplada, robo_boleto_login, administradora_id, participante_comercial_id, venda:vendas(status,cliente:clientes(nao_executar_lance_automatico))")
+    .eq("id", cotaId).eq("empresa_id", empresaAtiva.id).maybeSingle();
+  if (cotaError || !cota?.numero_cota || cota.contemplada || ["cancelada", "contemplada"].includes(cota.status)) {
+    throw new Error("A cota não está disponível para nova oferta.");
+  }
+
+  const venda = Array.isArray(cota.venda) ? cota.venda[0] : cota.venda;
+  const cliente = Array.isArray(venda?.cliente) ? venda.cliente[0] : venda?.cliente;
+  if (!venda || venda.status === "cancelada" || cliente?.nao_executar_lance_automatico) {
+    throw new Error("A venda ou o cliente está bloqueado para lances automáticos.");
+  }
+  const { data: participante, error: participanteError } = await supabase.from("participantes_comerciais")
+    .select("id, escopo_visualizacao").eq("empresa_id", empresaAtiva.id).eq("usuario_id", usuario.id).maybeSingle();
+  if (participanteError || (participante && ["VINCULADOS", "CRIADOS", "VINCULADOS_OU_CRIADOS"].includes(participante.escopo_visualizacao)
+    && participante.id !== cota.participante_comercial_id)) {
+    throw new Error("A cota não está no seu escopo operacional.");
+  }
+
+  const admin = createAdminClient();
+  const [estrategiaRes, robosRes] = await Promise.all([
+    admin.from("cota_estrategias_lance")
+      .select("updated_at, ativa, lance_livre_ativo, lance_fixo_ativo, segundo_lance_fixo_ativo")
+      .eq("empresa_id", empresaAtiva.id).eq("cota_definitiva_id", cotaId).maybeSingle(),
+    admin.from("robo_configuracoes")
+      .select("id, portal_tipo, administradora_id, configuracao_tarefas")
+      .eq("empresa_id", empresaAtiva.id).eq("ativo", true).eq("modo", "PRODUCAO").eq("portal_tipo", "RACON")
+      .eq("configuracao_tarefas->>tipo_rotina", "FRANQUIA_LANCES_AUTOMATICOS"),
+  ]);
+  const estrategia = estrategiaRes.data;
+  if (estrategiaRes.error || !estrategia?.ativa ||
+    !(estrategia.lance_livre_ativo || estrategia.lance_fixo_ativo || estrategia.segundo_lance_fixo_ativo)) {
+    throw new Error("Para solicitar a oferta, salve uma estratégia ativa com lance livre, fixo ou segundo fixo.");
+  }
+  if (Date.parse(estrategia.updated_at) !== Date.parse(estrategiaAtualizadaEm)) {
+    throw new Error("A estratégia foi alterada. Reabra a cota e revise os valores.");
+  }
+
+  const robos = (robosRes.data ?? []).filter((robo) => {
+    const config = robo.configuracao_tarefas;
+    return cota.robo_boleto_login && cota.administradora_id === robo.administradora_id
+      && config?.robo_boleto_login === cota.robo_boleto_login
+      && (!config.empresa_dados_id || config.empresa_dados_id === empresaAtiva.id)
+      && !Array.isArray(config.cotas_alvo_ids);
+  });
+  if (robosRes.error || robos.length !== 1) throw new Error("Não foi encontrado um único robô ativo para a conta operacional da cota.");
+  const [robo] = robos;
+
+  const { data: anterior, error: anteriorError } = await admin.from("robo_execucoes")
+    .select("id, status, detalhes").eq("empresa_id", empresaAtiva.id).eq("robo_config_id", robo.id)
+    .contains("detalhes", { cotas_alvo_ids: [cotaId], tipo_solicitacao: "RENOVACAO_ANTECIPADA" })
+    .order("iniciado_em", { ascending: false }).limit(1).maybeSingle();
+  if (anteriorError) throw new Error("Não foi possível conferir a fila da cota.");
+  if (anterior && ["PENDENTE", "PROCESSANDO"].includes(anterior.status)) {
+    return { execucaoId: anterior.id, jaNaFila: true };
+  }
+  const chave = "renovar-lance:" + cotaId + ":" + estrategiaAtualizadaEm + ":" + (anterior?.id ?? "primeira");
+  const { data: execucao, error } = await admin.from("robo_execucoes").insert({
+    empresa_id: empresaAtiva.id, robo_config_id: robo.id, portal_tipo: robo.portal_tipo,
+    status: "PENDENTE", origem: "UI_MANUAL", dry_run: false, iniciado_por: usuario.id,
+    detalhes: {
+      agendamento_chave: chave,
+      tipo_solicitacao: "RENOVACAO_ANTECIPADA",
+      cotas_alvo_ids: [cotaId],
+      parametros: { renovacao_antecipada_versao: estrategia.updated_at, retomar_modalidades_pendentes: true },
+      logs: [{ ts: new Date().toISOString(), msg: "Nova oferta solicitada para uma única cota em Lances e Estratégias." }],
+    },
+  }).select("id").single();
+  if (error?.code === "23505") {
+    const { data: repetida } = await admin.from("robo_execucoes").select("id")
+      .eq("empresa_id", empresaAtiva.id).eq("robo_config_id", robo.id)
+      .contains("detalhes", { agendamento_chave: chave }).maybeSingle();
+    if (repetida) return { execucaoId: repetida.id, jaNaFila: true };
+  }
+  if (error || !execucao) throw new Error("Não foi possível colocar a oferta na fila.");
+  revalidatePath("/erp/robos");
+  return { execucaoId: execucao.id, jaNaFila: false };
 }
 
 export async function confirmarLanceOperacionalAction(cotaId: string, observacao?: string) {

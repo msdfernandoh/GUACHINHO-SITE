@@ -297,6 +297,14 @@ export async function executarRoboLances({
     cotasQuery = cotasQuery.eq('robo_boleto_login', loginLance)
   }
 
+  const alvos = config.configuracao_tarefas?.cotas_alvo_ids
+  const revisaoRenovacao = config.configuracao_tarefas?.renovacao_antecipada_versao
+  if (Array.isArray(alvos) && alvos.length === 0) throw new Error('Execução direcionada sem cota selecionada.')
+  if (revisaoRenovacao && (!Array.isArray(alvos) || alvos.length !== 1)) {
+    throw new Error('A nova oferta exige uma única cota selecionada.')
+  }
+  if (Array.isArray(alvos)) cotasQuery = cotasQuery.in('id', alvos)
+
   const { data: cotasDb, error: errCotas } = await cotasQuery
   if (errCotas) throw new Error(`Falha ao consultar cotas autorizadas: ${errCotas.message}`)
   if (!dryRun && !loginLance) throw new Error('Defina o login operacional para executar lances.')
@@ -312,6 +320,7 @@ export async function executarRoboLances({
     : cotasDb
 
   if (!dryRun && !cotasDbProcessaveis?.length) {
+    if (revisaoRenovacao) throw new Error('A cota selecionada deixou de estar disponível para nova oferta.')
     log('Nenhuma cota autorizada para o login selecionado.')
     return { cotasElegiveis: 0, cotasProcessadas: 0, lancesOfertados: 0 }
   }
@@ -328,11 +337,15 @@ export async function executarRoboLances({
     const cotasBloqueadas6Meses = new Set()
 
     const cotaIds = cotasDbProcessaveis.map(c => c.id)
-    const { data: estrategiasCotas } = await admin
+    const { data: estrategiasCotas, error: errEstrategias } = await admin
       .from('cota_estrategias_lance')
-      .select('cota_definitiva_id, ativa, lance_livre_ativo, lance_livre_percentual, lance_livre_embutido_percentual, lance_fixo_ativo, lance_fixo_percentual, lance_fixo_embutido_percentual, segundo_lance_fixo_ativo, segundo_lance_fixo_percentual, segundo_lance_fixo_embutido_percentual, repetir_seis_assembleias, ultimo_lance_ofertado_em, data_vencimento, confirmado')
+      .select('cota_definitiva_id, updated_at, ativa, lance_livre_ativo, lance_livre_percentual, lance_livre_embutido_percentual, lance_fixo_ativo, lance_fixo_percentual, lance_fixo_embutido_percentual, segundo_lance_fixo_ativo, segundo_lance_fixo_percentual, segundo_lance_fixo_embutido_percentual, repetir_seis_assembleias, ultimo_lance_ofertado_em, data_vencimento, confirmado')
       .in('cota_definitiva_id', cotaIds)
+    if (errEstrategias) throw new Error('Não foi possível consultar as estratégias: ' + errEstrategias.message)
     const estrategiasMap = new Map((estrategiasCotas || []).map(e => [e.cota_definitiva_id, e]))
+    if (revisaoRenovacao && Date.parse(estrategiasMap.get(alvos[0])?.updated_at) !== Date.parse(revisaoRenovacao)) {
+      throw new Error('A estratégia foi alterada após a solicitação. Revise a cota e solicite novamente.')
+    }
 
     // Carrega as ofertas individuais para retomar somente as modalidades pendentes.
     // PDFs duplicados de uma modalidade não comprovam as outras modalidades.
@@ -389,7 +402,7 @@ export async function executarRoboLances({
           return false
         }
         if (cotasBloqueadas6Meses.has(c.id)) {
-          log(`[LANCE ATIVO 6 ASSEMBLEIAS] Cota Grupo ${c.numero_grupo} / Cota ${c.numero_cota} permanece protegida até uma assembleia antes do vencimento configurado.`)
+          log(`[LANCE ATIVO 6 ASSEMBLEIAS] Cota Grupo ${c.numero_grupo} / Cota ${c.numero_cota} permanece protegida até a data de validade registrada.`)
           return false
         }
         const estrategia = estrategiasMap.get(c.id)
@@ -557,6 +570,7 @@ export async function executarRoboLances({
   log(`Total de cotas elegíveis para oferta de lances: ${listaCotas.length}`)
 
   if (listaCotas.length === 0) {
+    if (revisaoRenovacao) throw new Error('A estratégia da cota deixou de atender aos critérios da oferta.')
     log('Nenhuma cota ativa elegível encontrada para oferta de lances. Processamento concluído.')
     return { cotasElegiveis: 0, cotasProcessadas: 0, lancesOfertados: 0 }
   }

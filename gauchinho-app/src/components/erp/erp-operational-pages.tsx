@@ -115,6 +115,7 @@ export async function ErpLancesPage({
   };
   let rows: any[] = [];
   let empresaId = "";
+  let podeSolicitarNovaOferta = false;
 
   try {
     const filters = await searchParams;
@@ -128,6 +129,7 @@ export async function ErpLancesPage({
     stats = res.stats;
     rows = res.rows;
     empresaId = res.empresaId;
+    podeSolicitarNovaOferta = res.podeSolicitarNovaOferta;
   } catch (error) {
     console.error("Erro ao carregar lances no ERP:", error);
   }
@@ -148,6 +150,7 @@ export async function ErpLancesPage({
         empresaId={empresaId}
         initialStats={stats}
         initialRows={rows}
+        podeSolicitarNovaOferta={podeSolicitarNovaOferta}
       />
     </div>
   );

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, AlertTriangle, Search, FileText, X, History, Loader2, Info, Ban, Trophy, Download, ChevronLeft, ChevronRight } from "lucide-react";
 import {
   salvarEstrategiaLanceCompletaAction,
+  solicitarNovaOfertaLanceAction,
   alterarStatusCotaLanceAction,
   confirmarLanceOperacionalAction,
   revogarConfirmacaoLanceOperacionalAction,
@@ -16,9 +17,10 @@ interface ErpLancesViewProps {
   empresaId: string;
   initialStats: LancesDashboardStats;
   initialRows: CotaLanceOperacionalDTO[];
+  podeSolicitarNovaOferta: boolean;
 }
 
-export function ErpLancesView({ initialStats, initialRows }: ErpLancesViewProps) {
+export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOferta }: ErpLancesViewProps) {
   // Consumir as props diretamente permite que router.refresh() reflita a
   // estratégia recém-salva, sem manter uma cópia obsoleta no estado local.
   const rows = initialRows;
@@ -35,6 +37,7 @@ export function ErpLancesView({ initialStats, initialRows }: ErpLancesViewProps)
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [statusUpdating, setStatusUpdating] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [solicitacaoStatus, setSolicitacaoStatus] = useState<string | null>(null);
 
   // Estados do Formulário de Lance
   const [formLanceFixo, setFormLanceFixo] = useState(false);
@@ -160,6 +163,7 @@ export function ErpLancesView({ initialStats, initialRows }: ErpLancesViewProps)
 
   return (
     <div className="space-y-6">
+      {solicitacaoStatus && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">{solicitacaoStatus}</p>}
       {/* ───────────────────────────────────────────────────────────
           1. CARDS DE RESUMO SUPERIOR
       ─────────────────────────────────────────────────────────── */}
@@ -704,6 +708,20 @@ export function ErpLancesView({ initialStats, initialRows }: ErpLancesViewProps)
               <Info className="h-4 w-4 shrink-0 text-blue-600 mt-0.5" />
               <div className="space-y-0.5">
                 <p className="font-bold">Regras de Apoio do Grupo:</p>
+                  <dl className="my-2 grid gap-2 sm:grid-cols-2">
+                    <div>
+                      <dt>Média do lance livre · últimos 3 meses</dt>
+                      <dd className="font-bold">{selectedCota.grupo.mediaLanceLivre == null ? "Sem dados verificados" :
+                        Number(selectedCota.grupo.mediaLanceLivre).toLocaleString("pt-BR", { maximumFractionDigits: 4 }) + "%"}</dd>
+                    </div>
+                    <div>
+                      <dt>Cotas ativas sorteadas na última assembleia</dt>
+                      <dd className="font-bold">{selectedCota.grupo.ultimaAssembleia ? (
+                        <>{selectedCota.grupo.ultimaAssembleia.cotasSorteadas} · Nº {selectedCota.grupo.ultimaAssembleia.numero}
+                          {" · "}{selectedCota.grupo.ultimaAssembleia.data.slice(0, 10).split("-").reverse().join("/")}</>
+                      ) : "Sem resultado verificado"}</dd>
+                    </div>
+                  </dl>
                 <p>
                   Lance Embutido:{" "}
                   {selectedCota.grupo.lanceEmbutidoPermitido
@@ -731,12 +749,26 @@ export function ErpLancesView({ initialStats, initialRows }: ErpLancesViewProps)
             <form
               onSubmit={async (e) => {
                 e.preventDefault();
-                setActionError(null);
-                setIsSubmitting(true);
-                try {
-                  const fd = new FormData(e.currentTarget);
-                  await salvarEstrategiaLanceCompletaAction(fd);
-                  setSelectedCota(null);
+                  const botao = (e.nativeEvent as SubmitEvent).submitter;
+                  const solicitar = botao?.getAttribute("value") === "renovar";
+                  if (solicitar && !window.confirm("Salvar a estratégia e autorizar uma nova oferta real para esta cota na próxima execução do robô?")) return;
+                  setActionError(null);
+                  setSolicitacaoStatus(null);
+                  setIsSubmitting(true);
+                  try {
+                    const fd = new FormData(e.currentTarget);
+                    const salva = await salvarEstrategiaLanceCompletaAction(fd);
+                    if (solicitar) {
+                      try {
+                        const pedido = await solicitarNovaOfertaLanceAction(salva.cotaId, salva.estrategiaAtualizadaEm);
+                        setSolicitacaoStatus(pedido.jaNaFila
+                          ? "Esta cota já tem uma solicitação em andamento."
+                          : "Estratégia salva. A nova oferta entrou na fila do robô.");
+                      } catch (error) {
+                        throw new Error("Estratégia salva. " + (error instanceof Error ? error.message : "A oferta não entrou na fila."));
+                      }
+                    }
+                    setSelectedCota(null);
                   router.refresh();
                 } catch (err: any) {
                   setActionError(err?.message || "Erro ao salvar estratégia de lance.");
@@ -774,7 +806,8 @@ export function ErpLancesView({ initialStats, initialRows }: ErpLancesViewProps)
                     className="mt-1 w-full rounded-lg border border-slate-300 p-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-800"
                   />
                   <p className="mt-1 text-[10px] text-slate-500">
-                    Salvar a estratégia não realiza o lance. A validade aparecerá somente após o robô enviar a oferta e registrar o protocolo.
+                    A validade é registrada após a confirmação do Newcon. A rotina comum respeita essa data.
+                    Para antecipar, use “Salvar e solicitar nova oferta”. Para incluir vencidos em lote, use “Executar todas”.
                   </p>
                 </div>
               </div>
@@ -1127,9 +1160,16 @@ export function ErpLancesView({ initialStats, initialRows }: ErpLancesViewProps)
                       <span>Salvando...</span>
                     </>
                   ) : (
-                    "Salvar / Renovar Estratégia"
+                    "Salvar estratégia"
                   )}
                 </button>
+                {podeSolicitarNovaOferta && selectedCota.numeroCota && !selectedCota.contemplada &&
+                  !["cancelada", "contemplada"].includes(selectedCota.statusCota) && (
+                    <button type="submit" value="renovar" disabled={isSubmitting}
+                      className="rounded-xl border border-blue-600 px-4 py-2 font-bold text-blue-700 hover:bg-blue-50 disabled:opacity-50">
+                      Salvar e solicitar nova oferta
+                    </button>
+                )}
               </div>
             </form>
 
