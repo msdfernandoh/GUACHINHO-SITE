@@ -5117,3 +5117,7 @@ O controle abre no mês corrente de Cuiabá, com filtro independente das vendas.
 ### Vendas e Cotas — todos os meses e cancelamento operacional
 
 Vendas abre em todos os meses, com paginação das consultas à empresa ativa e competência independente para boletos. Em Cotas Definitivas, o status operacional pode ser registrado na cota selecionada, inclusive nas importadas para controle. Relatório em [Vendas e Cotas](relatorios-fases/VENDAS-COTAS-TODOS-MESES-CANCELAMENTO-2026-12-04.md).
+
+### Página inicial Racon sem faixa do portal
+
+A página inicial do site parceiro e a renderização pública institucional exibem o conteúdo do site sem a faixa “Acessar o portal”. O acesso ao portal permanece pelo menu Contempladas. Veja o [relatório da remoção](relatorios-fases/HOME-RACON-REMOVER-FAIXA-CONTEMPLADAS-2026-12-04.md).

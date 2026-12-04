@@ -9,9 +9,6 @@ import { DEFAULT_HOME_MODULOS } from "@/lib/config/home-modulos";
 import { DEFAULT_HOME_OPORTUNIDADES } from "@/lib/config/defaults";
 import { getResolvedTenant } from "@/lib/tenant/get-resolved-empresa";
 import { InstitutionalTenantHome } from "@/components/public/institutional-tenant-home";
-import { headers } from "next/headers";
-import { siteMostraContempladas } from "@/lib/contempladas/site-link";
-import { AtalhoContempladas } from "@/components/contempladas/atalho-site";
 
 const gauchinhoMetadata: Metadata = {
   title: "Consórcios de Imóveis, Veículos, Caminhões e Máquinas",
@@ -80,16 +77,12 @@ export default async function HomePage({
   // pode carregar o runtime legado. Demais modelos/tenants ficam institucionais.
   const usaModeloGauchinho = tenant?.siteModel?.codigo === "gauchinho_default";
   if (tenant && (!tenant.allowsLegacyOperationalData || !usaModeloGauchinho)) {
-    const atalho = siteMostraContempladas((await headers()).get("host"));
     return (
-      <>
-      {atalho ? <AtalhoContempladas /> : null}
       <InstitutionalTenantHome
         branding={tenant.branding}
         siteModel={tenant.siteModel!}
         showModuloIndisponivel={params.modulo === "indisponivel"}
       />
-      </>
     );
   }
 

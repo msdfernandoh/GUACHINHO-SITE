@@ -12,7 +12,6 @@ import {
 } from "@/lib/parceiros/partner-site-types";
 import { TENANT_EMPRESA_ID_HEADER, TENANT_SLUG_HEADER } from "@/lib/tenant/constants";
 
-import { AtalhoContempladas } from "@/components/contempladas/atalho-site";
 import { menuSiteRaconSinop, siteMostraContempladas } from "@/lib/contempladas/site-link";
 import { RaconJsonLd } from "@/components/public/seo/racon-json-ld";
 
@@ -137,7 +136,6 @@ export default async function ParceiroPublicPage({ params }: PageProps) {
           logoUrl={result.view.logo_url ?? result.view.modelo_logo_padrao_url}
           identidade={result.view.modelo_identidade as RaconTemplateIdentidade}
           menus={contempladas ? menuSiteRaconSinop(result.view.modelo_menus) : result.view.modelo_menus}
-          topoExtra={contempladas ? <AtalhoContempladas /> : undefined}
           secoes={result.view.modelo_secoes}
           telefoneContato={result.view.contato.telefone ?? undefined}
           whatsappContato={result.view.contato.whatsapp ?? undefined}
