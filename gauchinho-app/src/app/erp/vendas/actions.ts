@@ -50,6 +50,27 @@ export async function masterAtualizarVendaAction(formData: FormData) {
 
   const admin = createAdminClient();
 
+  const { data: vendaAtual, error: vendaAtualError } = await admin.from("vendas")
+    .select("participante_comercial_id,somente_controle,snapshot_venda")
+    .eq("id", vendaId).eq("empresa_id", empresaAtiva.id).maybeSingle();
+  if (vendaAtualError || !vendaAtual) return { ok: false, mensagem: "Não foi possível localizar a venda nesta empresa." };
+  if (formData.has("consultor_anterior") && principalId !== (val(formData, "consultor_anterior") || null)) {
+    if (!principalId) return { ok: false, mensagem: "Selecione o novo consultor principal." };
+    const { error } = await admin.rpc("rpc_master_transferir_consultor_venda", {
+      p_empresa_id: empresaAtiva.id, p_venda_id: vendaId,
+      p_consultor_anterior: val(formData, "consultor_anterior") || null,
+      p_consultor_id: principalId, p_perfil_id: perfilPrincipalId,
+    });
+    if (error) {
+      console.error("Falha na transferência de consultor", { codigo: error.code, mensagem: error.message });
+      return { ok: false, mensagem: error.code === "P0001" ? error.message : "Não foi possível transferir o consultor." };
+    }
+    for (const path of ["/erp/vendas", "/admin/vendas", "/erp/minhas-comissoes", "/erp/comissoes"]) revalidatePath(path);
+    return { ok: true, mensagem: "Consultor e comissões em aberto atualizados." };
+  }
+
+  if (principalId !== vendaAtual.participante_comercial_id) return { ok: false, mensagem: "O consultor mudou. Atualize a tela e tente novamente." };
+
   // 1. Atualiza dados da venda (incluindo modalidade de venda e snapshot)
   const vendaUpdatePayload: Record<string, unknown> = {
     participante_comercial_id: principalId,
@@ -70,7 +91,7 @@ export async function masterAtualizarVendaAction(formData: FormData) {
     vendaUpdatePayload.modalidade_comissao_id = modalidadeComissaoId;
   }
 
-  const { data: currentVenda } = await admin.from("vendas").select("snapshot_venda").eq("id", vendaId).maybeSingle();
+  const currentVenda = vendaAtual;
   if (currentVenda) {
     vendaUpdatePayload.snapshot_venda = {
       ...(currentVenda.snapshot_venda || {}),
@@ -114,7 +135,7 @@ export async function masterAtualizarVendaAction(formData: FormData) {
 
   // 3. A RPC autenticada substitui as previsões dentro de uma única transação.
   // Não apague antes: se a geração falhar, o PostgreSQL preserva o cronograma anterior.
-  if (recalcular) {
+  if (recalcular && !vendaAtual.somente_controle) {
     const db = await createClient();
     const { error: recalculoError } = await db.rpc("rpc_gerar_previsoes_comissao_v2", {
       p_empresa_id: empresaAtiva.id,

@@ -2084,9 +2084,13 @@ export function ErpVendasHubView({
               action={(formData) => {
                 startTransition(async () => {
                   try {
-                    await masterAtualizarVendaAction(formData);
+                    const resultado = await masterAtualizarVendaAction(formData);
+                    if (!resultado.ok) {
+                      setModalErro(resultado.mensagem ?? "Não foi possível atualizar a venda.");
+                      return;
+                    }
                     setEditandoVenda(null);
-                    setModalSucesso("Venda e modelo de comissão atualizados com sucesso!");
+                    setModalSucesso(resultado.mensagem ?? "Venda e modelo de comissão atualizados com sucesso!");
                   } catch (err: any) {
                     setModalErro(err.message || "Erro ao atualizar.");
                   }
@@ -2095,6 +2099,7 @@ export function ErpVendasHubView({
               className="space-y-4 text-xs"
             >
               <input type="hidden" name="venda_id" value={editandoVenda.id} />
+              <input type="hidden" name="consultor_anterior" value={editandoVenda.participante_comercial_id || ""} />
 
               <div className="grid gap-3 sm:grid-cols-3">
                 <div>
@@ -2363,10 +2368,13 @@ export function ErpVendasHubView({
                     type="checkbox"
                     name="recalcular_futuras"
                     checked={editRecalcular}
+                    disabled={editPrincipalId !== (editandoVenda.participante_comercial_id || "")}
                     onChange={(e) => setEditRecalcular(e.target.checked)}
                     className="h-4 w-4 rounded text-blue-600"
                   />
-                  Recalcular comissões futuras em aberto com base nestas alterações
+                  {editPrincipalId !== (editandoVenda.participante_comercial_id || "")
+                    ? "A troca salva o consultor e transfere as comissões em aberto. Salve outras alterações em uma segunda edição."
+                    : "Recalcular comissões futuras em aberto com base nestas alterações"}
                 </label>
                 <p className="mt-1 ml-6 text-blue-700/80">
                   As parcelas que já foram pagas/conferidas serão preservadas integralmente para manter a integridade fiscal.
@@ -2386,7 +2394,8 @@ export function ErpVendasHubView({
                   disabled={isPending}
                   className="rounded-xl bg-blue-700 px-5 py-2 font-bold text-white shadow-md hover:bg-blue-800 disabled:opacity-50 cursor-pointer"
                 >
-                  {isPending ? "Salvando…" : "Salvar Alterações"}
+                  {isPending ? "Salvando…" : editPrincipalId !== (editandoVenda.participante_comercial_id || "")
+                    ? "Salvar troca de consultor" : "Salvar Alterações"}
                 </button>
               </div>
             </form>

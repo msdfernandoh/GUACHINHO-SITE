@@ -5103,3 +5103,8 @@ A leitura dos resultados reaproveita o conjunto autorizado de grupos por consult
 ### Assembleias e reajustes no catálogo público
 
 A tabela pública usa a contagem oficial de assembleias gravada pelo robô. O aviso de reajuste usa o aniversário do grupo e a janela de 60 dias. [Relatório da atualização](relatorios-fases/ASSEMBLEIAS-CATALOGO-REAJUSTE-2026-12-01.md).
+
+
+### Transferência de consultor em Vendas e Cotas
+
+O fluxo Master transfere o consultor e as comissões em aberto em uma única transação. [Relatório](relatorios-fases/VENDAS-TRANSFERENCIA-CONSULTOR-2026-12-04.md).
