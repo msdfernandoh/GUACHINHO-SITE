@@ -38,6 +38,7 @@ import QRCode from "react-qr-code";
 import {
   masterAtualizarVendaAction,
   cancelarCotaEstornoAction,
+  marcarCotaCanceladaAction,
   masterExcluirOuEstornarVendaAction,
   atualizarNumeroCotaAction,
   registrarContemplacaoAction,
@@ -313,7 +314,7 @@ export function ErpVendasHubView({
       ]
     )].filter((c) => c && c.length === 7).sort().reverse();
   }, [vendas, boletosEnvios]);
-  const [competenciaVendas, setCompetenciaVendas] = useState(competencias[0] ?? "todos");
+  const [competenciaVendas, setCompetenciaVendas] = useState("todos");
   const mesCorrente = obterHojeCuiaba().slice(0, 7);
   const [mesBoletoSelecionado, setMesBoletoSelecionado] = useState<string | null>(null);
   const competenciaBoletoAtual = mesBoletoSelecionado ?? mesCorrente;
@@ -406,7 +407,7 @@ export function ErpVendasHubView({
 
   // Modais
   const [editandoVenda, setEditandoVenda] = useState<VendaItem | null>(null);
-  const [cancelandoCota, setCancelandoCota] = useState<CotaItem | null>(null);
+  const [cancelandoCota, setCancelandoCota] = useState<(CotaItem & { comEstorno: boolean }) | null>(null);
   const [excluindoVenda, setExcluindoVenda] = useState<VendaItem | null>(null);
   const [editandoCotaNum, setEditandoCotaNum] = useState<CotaItem | null>(null);
   const [contemplandoCota, setContemplandoCota] = useState<CotaItem | null>(null);
@@ -502,10 +503,21 @@ export function ErpVendasHubView({
     [cotas],
   );
 
+  const vendasPorId = useMemo(() => new Map(vendas.map((venda) => [venda.id, venda])), [vendas]);
+  const cotasPorVenda = useMemo(() => {
+    const agrupadas = new Map<string, CotaItem[]>();
+    for (const cota of cotas) {
+      const grupo = agrupadas.get(cota.venda_id);
+      if (grupo) grupo.push(cota);
+      else agrupadas.set(cota.venda_id, [cota]);
+    }
+    return agrupadas;
+  }, [cotas]);
+
   // Filtragem de vendas com suporte a consultor, grupo, cota, mês e busca livre
   const vendasFiltradas = useMemo(() => {
     return vendas.filter((v) => {
-      const cotasDaVenda = cotas.filter((c) => c.venda_id === v.id);
+      const cotasDaVenda = cotasPorVenda.get(v.id) ?? [];
       // 1. Mês de referência (Competência)
       const referenciaVenda = (v.data_primeira_parcela || v.data_venda || v.created_at || "").slice(0, 7);
       // Quando a primeira parcela já foi quitada antes da competência do boleto,
@@ -588,14 +600,14 @@ export function ErpVendasHubView({
 
       return true;
     });
-  }, [vendas, cotas, boletosEnvios, competencia, abaAtiva, filtroConsultor, filtroContaRacon, consultoresDisponiveis, filtroGrupo, termoCotaLimpo, palavrasBusca]);
+  }, [vendas, cotasPorVenda, boletosEnvios, competencia, abaAtiva, filtroConsultor, filtroContaRacon, consultoresDisponiveis, filtroGrupo, termoCotaLimpo, palavrasBusca]);
 
   const cotasFiltradas = useMemo(() => {
     return cotas.filter((c) => {
       if (abaAtiva === "boletos" && filtroContaRacon !== "todos" && c.robo_boleto_login !== filtroContaRacon) return false;
       if (filtroConsultor !== "todos") {
         const consultorSelecionado = consultoresDisponiveis.find((cons) => cons.id === filtroConsultor);
-        const v = vendas.find((venda) => venda.id === c.venda_id);
+        const v = vendasPorId.get(c.venda_id);
         const matchId = (consultorSelecionado && v) ? consultorSelecionado.ids.some(
           (id) => id === v.participante_comercial_id || id === v.participante_secundario_id
         ) : false;
@@ -619,7 +631,7 @@ export function ErpVendasHubView({
       }
       return true;
     });
-  }, [cotas, vendas, boletosEnvios, competencia, abaAtiva, filtroContaRacon, filtroConsultor, consultoresDisponiveis, filtroGrupo, termoCotaLimpo, palavrasBusca]);
+  }, [cotas, vendasPorId, boletosEnvios, competencia, abaAtiva, filtroContaRacon, filtroConsultor, consultoresDisponiveis, filtroGrupo, termoCotaLimpo, palavrasBusca]);
 
   const valorVendido = vendasFiltradas.filter((v) => !v.snapshot_venda?.somente_controle && !["cancelada", "suspensa"].includes(v.status)).reduce((s, v) => s + Number(v.valor_credito), 0);
   const metaPeriodo = competencia === "todos" ? metas.reduce((s, m) => s + m.valor, 0) : metas.filter((m) => (m.inicio || "").slice(0, 7) <= competencia && (m.fim || "").slice(0, 7) >= competencia).reduce((s, m) => s + m.valor, 0);
@@ -994,7 +1006,7 @@ export function ErpVendasHubView({
               onChange={(e) => abaAtiva === "boletos" ? setMesBoletoSelecionado(e.target.value === mesCorrente ? null : e.target.value) : setCompetenciaVendas(e.target.value)}
               className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2 text-xs font-semibold text-slate-800 focus:border-blue-600 focus:bg-white focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
             >
-              {abaAtiva === "vendas" && <option value="todos">Todos</option>}
+              {abaAtiva === "vendas" && <option value="todos">Todos os meses</option>}
               {(abaAtiva === "boletos" ? mesesBoletos : competencias).map((mes) => (
                 <option key={mes} value={mes}>
                   {formatarDataBR(mes)} ({mes})
@@ -1358,9 +1370,11 @@ export function ErpVendasHubView({
                               Editar Venda
                             </button>
                           )}
-                          {cota && cota.status !== "cancelada" && <button
-                            type="button" onClick={() => { setCancelandoCota(cota); setModalErro(null); }}
-                            title="Cancelar somente esta cota com aplicação de curva de estorno"
+                          {cota && !cota.id.startsWith("venda-cota-") && cota.status !== "cancelada" && <button
+                            type="button" onClick={() => {
+                              setCancelandoCota({ ...cota, comEstorno: !v.snapshot_venda?.somente_controle });
+                              setModalErro(null);
+                            }}
                             className="w-full text-left rounded-lg bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-800 hover:bg-amber-100 dark:bg-amber-950/40 dark:text-amber-300 transition cursor-pointer"
                           ><Ban className="inline h-3 w-3 mr-1" />Cancelar cota {cota.ordem_cota || indice + 1}</button>}
                           {isMaster && indice === 0 && (
@@ -1425,7 +1439,7 @@ export function ErpVendasHubView({
                         )}
                         <div className="mt-1 text-[10px] leading-4 text-slate-600 dark:text-slate-300">
                           <span className="block font-bold">{c.cliente_nome || "Cliente não identificado"}</span>
-                          {vendas.find((v) => v.id === c.venda_id)?.snapshot_venda?.somente_controle && <span className="text-xs font-bold text-violet-700">Antigos · somente controle</span>}
+                          {vendasPorId.get(c.venda_id)?.snapshot_venda?.somente_controle && <span className="text-xs font-bold text-violet-700">Antigos · somente controle</span>}
                           <span className="block">Consultor: {c.consultor_nome || "Não informado"}</span>
                         </div>
                       </div>
@@ -1447,7 +1461,7 @@ export function ErpVendasHubView({
                     </td>
                     <td className="p-3 text-right">
                       <div className="flex flex-col items-end gap-1 min-w-[125px]">
-                        {c.status !== "contemplada" && (
+                        {c.status !== "contemplada" && c.status !== "cancelada" && (
                           <button
                             type="button"
                             onClick={() => abrirContemplarCota(c)}
@@ -1469,6 +1483,19 @@ export function ErpVendasHubView({
                           <Hash className="inline h-3 w-3 mr-1" />
                           {c.numero_cota ? "Alterar cota" : "Definir cota oficial"}
                         </button>
+                        {!c.id.startsWith("venda-cota-") && c.status !== "cancelada" && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCancelandoCota({ ...c, comEstorno: false });
+                              setModalErro(null);
+                            }}
+                            className="w-full text-left rounded-lg bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-800 hover:bg-amber-100 dark:bg-amber-950/40 dark:text-amber-300 transition cursor-pointer"
+                          >
+                            <Ban className="inline h-3 w-3 mr-1" />
+                            Marcar como cancelada
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -2413,14 +2440,14 @@ export function ErpVendasHubView({
         </div>
       )}
 
-      {/* MODAL 2: CANCELAR COTA COM ESTORNO */}
+      {/* MODAL 2: CANCELAR COTA */}
       {cancelandoCota && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
           <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900 space-y-4">
             <div className="flex items-center justify-between border-b pb-3">
               <div className="flex items-center gap-2">
                 <Ban className="h-5 w-5 text-amber-600" />
-                <h3 className="font-black text-slate-900 dark:text-white">Cancelar Cota &amp; Aplicar Curva de Estorno</h3>
+                <h3 className="font-black text-slate-900 dark:text-white">{cancelandoCota.comEstorno ? "Cancelar cota com estorno" : "Marcar cota como cancelada"}</h3>
               </div>
               <button type="button" onClick={() => setCancelandoCota(null)} className="text-slate-400 hover:text-slate-600">✕</button>
             </div>
@@ -2431,9 +2458,12 @@ export function ErpVendasHubView({
               action={(formData) => {
                 startTransition(async () => {
                   try {
-                    await cancelarCotaEstornoAction(formData);
+                    if (cancelandoCota.comEstorno) await cancelarCotaEstornoAction(formData);
+                    else await marcarCotaCanceladaAction(formData);
+                    setModalSucesso(cancelandoCota.comEstorno
+                      ? "Cota cancelada e curva de estorno aplicada com sucesso!"
+                      : "Cota marcada como cancelada.");
                     setCancelandoCota(null);
-                    setModalSucesso("Cota cancelada e curva de estorno aplicada com sucesso!");
                   } catch (err: any) {
                     setModalErro(err.message || "Erro ao cancelar cota.");
                   }
@@ -2444,28 +2474,36 @@ export function ErpVendasHubView({
               <input type="hidden" name="cota_id" value={cancelandoCota.id} />
 
               <p className="text-slate-600 dark:text-slate-300">
-                Você está cancelando a cota do Grupo <strong>{cancelandoCota.numero_grupo}</strong> (Crédito: {brl(cancelandoCota.valor_credito)}).
+                Você está cancelando a cota {cancelandoCota.numero_cota && <strong>#{cancelandoCota.numero_cota}</strong>} do Grupo <strong>{cancelandoCota.numero_grupo}</strong> (Crédito: {brl(cancelandoCota.valor_credito)}).
               </p>
 
-              <div>
-                <label className="font-bold text-slate-700 dark:text-slate-300">Motivo do Cancelamento:</label>
-                <textarea
-                  name="motivo"
-                  rows={3}
-                  required
-                  value={motivoCancelamento}
-                  onChange={(e) => setMotivoCancelamento(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-300 p-2.5 font-medium dark:border-slate-700 dark:bg-slate-800"
-                />
-              </div>
+              {cancelandoCota.comEstorno ? (
+                <>
+                  <div>
+                    <label className="font-bold text-slate-700 dark:text-slate-300">Motivo do Cancelamento:</label>
+                    <textarea
+                      name="motivo"
+                      rows={3}
+                      required
+                      value={motivoCancelamento}
+                      onChange={(e) => setMotivoCancelamento(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-slate-300 p-2.5 font-medium dark:border-slate-700 dark:bg-slate-800"
+                    />
+                  </div>
 
-              <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3 text-[11px] text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
-                <p className="font-bold">Efeito Operacional:</p>
-                <ul className="mt-1 list-disc list-inside space-y-1">
-                  <li>Todas as previsões futuras em aberto serão canceladas.</li>
-                  <li>O sistema apurará a % de estorno sobre as parcelas já pagas conforme o tempo de vigência da cota.</li>
-                </ul>
-              </div>
+                  <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3 text-[11px] text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+                    <p className="font-bold">Efeito Operacional:</p>
+                    <ul className="mt-1 list-disc list-inside space-y-1">
+                      <li>Todas as previsões futuras em aberto serão canceladas.</li>
+                      <li>O sistema apurará a % de estorno sobre as parcelas já pagas conforme o tempo de vigência da cota.</li>
+                    </ul>
+                  </div>
+                </>
+              ) : (
+                <p className="text-slate-600 dark:text-slate-300">
+                  Esta ação atualiza a situação da cota sem aplicar estorno.
+                </p>
+              )}
 
               <div className="flex justify-end gap-2 border-t pt-3">
                 <button
@@ -2480,7 +2518,7 @@ export function ErpVendasHubView({
                   disabled={isPending}
                   className="rounded-xl bg-amber-600 px-5 py-2 font-bold text-white shadow-md hover:bg-amber-700 disabled:opacity-50 cursor-pointer"
                 >
-                  {isPending ? "Processando…" : "Confirmar Cancelamento &amp; Estorno"}
+                  {isPending ? "Processando…" : cancelandoCota.comEstorno ? "Confirmar cancelamento e estorno" : "Confirmar cancelamento"}
                 </button>
               </div>
             </form>

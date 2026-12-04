@@ -17,6 +17,20 @@ function normalizarCompetenciaBoleto(valor: unknown) {
   return brasileira ? `${brasileira[2]}-${brasileira[1]}` : texto;
 }
 
+async function carregarPaginas<T>(
+  consultar: (inicio: number, fim: number) => PromiseLike<{ data: T[] | null; error: unknown }>,
+  mensagemErro: string,
+) {
+  const tamanhoPagina = 500;
+  const registros: T[] = [];
+  for (let inicio = 0; ; inicio += tamanhoPagina) {
+    const { data, error } = await consultar(inicio, inicio + tamanhoPagina - 1);
+    if (error || !data) throw new Error(mensagemErro);
+    for (const registro of data) registros.push(registro);
+    if (data.length < tamanhoPagina) return registros;
+  }
+}
+
 export default async function AdminVendasPage() {
   noStore();
   const { empresaAtiva, vinculos } = await getCurrentTenantContext();
@@ -30,8 +44,8 @@ export default async function AdminVendasPage() {
 
   const admin = createAdminClient({ noStore: true });
 
-  const [vendasRes, cotasRes, participantesRes, vinculosRes, modalidadesRes, regrasPartRes, regrasFranqRes, prevFranqRes, prevPartRes, metasRes, boletosEnviosRes, cotasBoletosRes, roboConfigsRes] = await Promise.all([
-    admin
+  const [vendasDados, cotasDados, participantesRes, vinculosRes, modalidadesRes, regrasPartRes, regrasFranqRes, prevFranqRes, prevPartRes, metasRes, boletosEnviosRes, cotasBoletosRes, roboConfigsRes] = await Promise.all([
+    carregarPaginas((inicio, fim) => admin
       .from("vendas")
       .select(`
         *,
@@ -41,12 +55,16 @@ export default async function AdminVendasPage() {
         participante:participantes_comerciais!vendas_participante_comercial_id_fkey(id,nome,nome_exibicao)
       `)
       .eq("empresa_id", empresaId)
-      .order("created_at", { ascending: false }),
-    admin
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(inicio, fim), "Não foi possível carregar as vendas da empresa."),
+    carregarPaginas((inicio, fim) => admin
       .from("cotas_definitivas")
       .select("*")
       .eq("empresa_id", empresaId)
-      .order("created_at", { ascending: false }),
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(inicio, fim), "Não foi possível carregar as cotas definitivas da empresa."),
     admin
       .from("participantes_comerciais")
       .select("id,nome,nome_exibicao")
@@ -98,10 +116,7 @@ export default async function AdminVendasPage() {
   const participantesPorVenda = new Map<string,number>();
   for (const item of prevPartRes.data ?? []) participantesPorVenda.set(item.venda_id,(participantesPorVenda.get(item.venda_id)??0)+Number(item.valor_previsto));
 
-  if (vendasRes.error) throw new Error("Não foi possível carregar as vendas da empresa.");
-  if (cotasRes.error) throw new Error("Não foi possível carregar as cotas definitivas da empresa.");
-
-  const vendas: VendaItem[] = (vendasRes.data ?? []).map((v) => {
+  const vendas: VendaItem[] = vendasDados.map((v) => {
     const cotasDaVenda = Array.isArray(v.cotas_definitivas) ? v.cotas_definitivas : v.cotas_definitivas ? [v.cotas_definitivas] : [];
     const cotaPrincipal = cotasDaVenda[0] || null;
     const cliente = Array.isArray(v.cliente) ? v.cliente[0] : v.cliente;
@@ -170,8 +185,8 @@ export default async function AdminVendasPage() {
   });
 
   const vendasMap = new Map(vendas.map((v) => [v.id, v]));
-  const cotasMap = new Set((cotasRes.data ?? []).map((c) => c.venda_id));
-  const cotas: CotaItem[] = (cotasRes.data ?? []).map((c) => {
+  const cotasMap = new Set(cotasDados.map((c) => c.venda_id));
+  const cotas: CotaItem[] = cotasDados.map((c) => {
     const venda = vendasMap.get(c.venda_id);
 
     return {

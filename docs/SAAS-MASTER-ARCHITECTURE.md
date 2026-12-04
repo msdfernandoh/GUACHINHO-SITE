@@ -5113,3 +5113,7 @@ O fluxo Master transfere o consultor e as comissões em aberto em uma única tra
 ### Competência padrão do Controle de Boletos
 
 O controle abre no mês corrente de Cuiabá, com filtro independente das vendas. [Relatório](relatorios-fases/BOLETOS-COMPETENCIA-ATUAL-2026-12-04.md).
+
+### Vendas e Cotas — todos os meses e cancelamento operacional
+
+Vendas abre em todos os meses, com paginação das consultas à empresa ativa e competência independente para boletos. Em Cotas Definitivas, o status operacional pode ser registrado na cota selecionada, inclusive nas importadas para controle. Relatório em [Vendas e Cotas](relatorios-fases/VENDAS-COTAS-TODOS-MESES-CANCELAMENTO-2026-12-04.md).

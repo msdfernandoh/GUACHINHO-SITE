@@ -16,7 +16,7 @@ describe("Fase 188 — vendas individualizadas por cota", () => {
     expect(view).toContain("cota?.valor_credito ?? v.valor_credito");
     expect(view).toContain("cota?.parcela ?? v.parcela");
     expect(view).toContain("Definir número da cota");
-    expect(view).toContain("setCancelandoCota(cota)");
+    expect(view).toContain("setCancelandoCota({ ...cota, comEstorno:");
   });
 
   it("não reutiliza uma resposta em cache para a listagem operacional", () => {

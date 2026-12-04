@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { registrarStatusOperacionalCota } from "@/lib/erp/status-operacional-cota";
 import { requireErpRouteAccess } from "@/lib/erp/erp-acesso-server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -182,6 +183,37 @@ export async function cancelarCotaEstornoAction(formData: FormData) {
   revalidatePath("/erp/minhas-comissoes");
   revalidatePath("/erp/comissoes");
   return { ok: true, data };
+}
+
+export async function marcarCotaCanceladaAction(formData: FormData) {
+  const { empresaAtiva, usuario } = await requireVendaWrite();
+  const cotaId = val(formData, "cota_id");
+  if (!cotaId) throw new Error("Informe a cota definitiva.");
+
+  const { data: cota, error } = await createAdminClient()
+    .from("cotas_definitivas")
+    .select("status")
+    .eq("id", cotaId)
+    .eq("empresa_id", empresaAtiva.id)
+    .maybeSingle();
+
+  if (error) throw new Error(error.message);
+  if (!cota) throw new Error("Cota não encontrada para a empresa ativa.");
+  if (cota.status !== "cancelada") {
+    await registrarStatusOperacionalCota({
+      empresaId: empresaAtiva.id,
+      usuarioId: usuario.id,
+      cotaId,
+      status: "cancelada",
+      statusAnterior: cota.status,
+      tela: "Vendas e Cotas",
+    });
+  }
+
+  revalidatePath("/erp/vendas");
+  revalidatePath("/admin/vendas");
+  revalidatePath("/erp/assembleias");
+  revalidatePath("/erp/lances");
 }
 
 export async function masterExcluirOuEstornarVendaAction(formData: FormData) {
