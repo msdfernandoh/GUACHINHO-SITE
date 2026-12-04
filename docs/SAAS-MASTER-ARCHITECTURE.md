@@ -5121,3 +5121,7 @@ Vendas abre em todos os meses, com paginação das consultas à empresa ativa e 
 ### Página inicial Racon sem faixa do portal
 
 A página inicial do site parceiro e a renderização pública institucional exibem o conteúdo do site sem a faixa “Acessar o portal”. O acesso ao portal permanece pelo menu Contempladas. Veja o [relatório da remoção](relatorios-fases/HOME-RACON-REMOVER-FAIXA-CONTEMPLADAS-2026-12-04.md).
+
+### Tempo de emissão de boleto no Newcon
+
+O robô mantém a captura de PDF ativa por até 75 segundos após o clique, com conclusão imediata ao receber um PDF válido. A operação está registrada no [relatório de boletos](relatorios-fases/ROBO-BOLETOS-ESPERA-PDF-2026-12-04.md).

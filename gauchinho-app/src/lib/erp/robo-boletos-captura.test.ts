@@ -32,6 +32,17 @@ describe("captura de boletos em popup temporário", () => {
     expect(result.pdfBuffer.toString()).toContain("download");
     expect(popup.listenerCount("download")).toBe(0);
   });
+  it("mantém a captura ativa para um PDF que chega depois do retorno do clique", async () => {
+    const { context, page } = contexto();
+    const result = await capturarPdfBoleto({ page, context, timeoutMs: 100, emitir: async () => {
+      setTimeout(() => context.emit("response", {
+        headers: () => ({ "content-type": "application/pdf" }),
+        body: async () => Buffer.from("%PDF-1.7 retorno lento"),
+      }), 10);
+    } });
+    expect(result.pdfBuffer.toString()).toContain("retorno lento");
+    expect(context.listenerCount("response")).toBe(0);
+  });
   it("rejeita HTML servido como PDF e não imprime a tela administrativa como boleto", async () => {
     const { context, page } = contexto();
     await expect(capturarPdfBoleto({ page, context, timeoutMs: 1, emitir: async () => {
