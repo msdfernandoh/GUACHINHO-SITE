@@ -1,5 +1,6 @@
 "use client";
 
+import { obterHojeCuiaba } from "@/lib/erp/conta-corrente-periodos";
 import { useState, useTransition, useMemo, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import JSZip from "jszip";
@@ -312,7 +313,12 @@ export function ErpVendasHubView({
       ]
     )].filter((c) => c && c.length === 7).sort().reverse();
   }, [vendas, boletosEnvios]);
-  const [competencia, setCompetencia] = useState(competencias[0] ?? "todos");
+  const [competenciaVendas, setCompetenciaVendas] = useState(competencias[0] ?? "todos");
+  const mesCorrente = obterHojeCuiaba().slice(0, 7);
+  const [mesBoletoSelecionado, setMesBoletoSelecionado] = useState<string | null>(null);
+  const competenciaBoletoAtual = mesBoletoSelecionado ?? mesCorrente;
+  const competencia = abaAtiva === "boletos" ? competenciaBoletoAtual : competenciaVendas;
+  const mesesBoletos = [...new Set([mesCorrente, competenciaBoletoAtual, ...competencias])].sort().reverse();
 
   const consultoresDisponiveis = useMemo(() => {
     // Agrupa e deduplica apenas consultores que possuem vendas ou cotas reais
@@ -658,7 +664,6 @@ export function ErpVendasHubView({
 
 
   // Cálculos e dados para a aba de Controle de Boletos
-  const competenciaBoletoAtual = competencia !== "todos" ? competencia : (competencias[0] || new Date().toISOString().slice(0, 7));
 
   const operacoesBoletos = useMemo(() => {
     return operacoesPorCota.map((op) => {
@@ -724,6 +729,10 @@ export function ErpVendasHubView({
     const cotaId = cota.id;
     const informar = (mensagem: string) =>
       setRetornoBuscaBoleto((atual) => ({ ...atual, [cotaId]: mensagem }));
+    if (competenciaBoletoAtual !== obterHojeCuiaba().slice(0, 7)) {
+      informar("A busca automática usa o mês corrente. Selecione esse mês para buscar o boleto.");
+      return;
+    }
     const login = controleCotas[cotaId]?.login ?? cota.robo_boleto_login;
     if (!login) {
       informar("Selecione o login do robô para esta cota antes de buscar o boleto.");
@@ -844,7 +853,8 @@ export function ErpVendasHubView({
   const temFiltroAtivo = competencia !== "todos" || filtroConsultor !== "todos" || filtroContaRacon !== "todos" || filtroGrupo !== "todos" || filtroCota.trim() !== "" || termoBusca.trim() !== "";
 
   function limparFiltros() {
-    setCompetencia("todos");
+    if (abaAtiva === "boletos") setMesBoletoSelecionado(null);
+    else setCompetenciaVendas("todos");
     setFiltroConsultor("todos");
     setFiltroContaRacon("todos");
     setFiltroGrupo("todos");
@@ -981,11 +991,11 @@ export function ErpVendasHubView({
             </label>
             <select
               value={competencia}
-              onChange={(e) => setCompetencia(e.target.value)}
+              onChange={(e) => abaAtiva === "boletos" ? setMesBoletoSelecionado(e.target.value === mesCorrente ? null : e.target.value) : setCompetenciaVendas(e.target.value)}
               className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3 py-2 text-xs font-semibold text-slate-800 focus:border-blue-600 focus:bg-white focus:ring-2 focus:ring-blue-600/20 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
             >
-              <option value="todos">Todos</option>
-              {competencias.map((mes) => (
+              {abaAtiva === "vendas" && <option value="todos">Todos</option>}
+              {(abaAtiva === "boletos" ? mesesBoletos : competencias).map((mes) => (
                 <option key={mes} value={mes}>
                   {formatarDataBR(mes)} ({mes})
                 </option>

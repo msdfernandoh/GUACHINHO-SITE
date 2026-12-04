@@ -5108,3 +5108,8 @@ A tabela pública usa a contagem oficial de assembleias gravada pelo robô. O av
 ### Transferência de consultor em Vendas e Cotas
 
 O fluxo Master transfere o consultor e as comissões em aberto em uma única transação. [Relatório](relatorios-fases/VENDAS-TRANSFERENCIA-CONSULTOR-2026-12-04.md).
+
+
+### Competência padrão do Controle de Boletos
+
+O controle abre no mês corrente de Cuiabá, com filtro independente das vendas. [Relatório](relatorios-fases/BOLETOS-COMPETENCIA-ATUAL-2026-12-04.md).
