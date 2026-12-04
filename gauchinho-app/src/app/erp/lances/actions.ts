@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { unstable_rethrow } from "next/navigation";
 import { classificarModalidadesLanceGrupo } from "@/lib/erp/modalidades-lance-grupo";
 import { obterHojeCuiaba } from "@/lib/erp/conta-corrente-periodos";
 import { carregarResultados } from "@/lib/erp/assembleias-resumo";
@@ -119,6 +120,7 @@ export type CotaLanceOperacionalDTO = {
     | "ATIVO"
     | "INATIVO";
   diasParaVencimento: number | null;
+  ultimaAlteracaoEstrategia: { em: string; por: string | null } | null;
   historico: Array<{
     id: string;
     createdAt: string;
@@ -342,6 +344,23 @@ export async function fetchCotasComLancesOperacional(filters?: {
       histByCota.get(h.cota_definitiva_id)!.push(h);
     }
 
+    const ultimasAlteracoes = new Map<string, { created_at: string; usuario_id: string | null }>();
+    for (const [cotaId, historico] of histByCota) {
+      const alteracao = historico.find((item) => typeof item.estado_novo?.lance_livre_ativo === "boolean");
+      if (alteracao) ultimasAlteracoes.set(cotaId, alteracao);
+    }
+    const autoresIds = [...new Set([...ultimasAlteracoes.values()].flatMap((item) => item.usuario_id ? [item.usuario_id] : []))];
+    const autores = new Map<string, string>();
+    if (autoresIds.length) {
+      const { data: vinculos } = await createAdminClient().from("empresa_usuarios")
+        .select("usuario_id, usuario:usuarios!empresa_usuarios_usuario_id_fkey(nome)")
+        .eq("empresa_id", empresaAtiva.id).in("usuario_id", autoresIds);
+      for (const vinculo of vinculos ?? []) {
+        const autor = Array.isArray(vinculo.usuario) ? vinculo.usuario[0] : vinculo.usuario;
+        if (autor?.nome) autores.set(vinculo.usuario_id, autor.nome);
+      }
+    }
+
     const hoje = new Date();
     hoje.setHours(0, 0, 0, 0);
 
@@ -371,6 +390,7 @@ export async function fetchCotasComLancesOperacional(filters?: {
       const primeiroFixo = modalidades.find((m) => m.tipo === "FIXO");
       const segundoFixo = modalidades.find((m) => m.tipo === "SEGUNDO_FIXO");
       const hist = histByCota.get(c.id) ?? [];
+      const ultimaAlteracao = ultimasAlteracoes.get(c.id);
 
       let situacao: CotaLanceOperacionalDTO["situacaoOperacional"] = "SEM_ESTRATEGIA";
       let diasParaVencimento: number | null = null;
@@ -503,6 +523,10 @@ export async function fetchCotasComLancesOperacional(filters?: {
           : null,
         situacaoOperacional: situacao,
         diasParaVencimento,
+        ultimaAlteracaoEstrategia: ultimaAlteracao ? {
+          em: ultimaAlteracao.created_at,
+          por: ultimaAlteracao.usuario_id ? autores.get(ultimaAlteracao.usuario_id) ?? null : null,
+        } : null,
         historico: hist.map((h) => ({
           id: h.id,
           createdAt: h.created_at,
@@ -565,12 +589,30 @@ export async function fetchCotasComLancesOperacional(filters?: {
 }
 
 
+class ErroValidacaoLance extends Error {}
+
+function erroDaAcao(error: unknown, fallback: string) {
+  unstable_rethrow(error);
+  if (error instanceof ErroValidacaoLance) return error.message;
+  console.error(fallback, error);
+  return fallback;
+}
+
 export async function salvarEstrategiaLanceCompletaAction(formData: FormData) {
+  try {
+    const dados = await salvarEstrategiaLanceCompleta(formData);
+    return { ok: true as const, ...dados };
+  } catch (error) {
+    return { ok: false as const, mensagem: erroDaAcao(error, "Não foi possível salvar a estratégia.") };
+  }
+}
+
+async function salvarEstrategiaLanceCompleta(formData: FormData) {
   const { empresaAtiva, usuario } = await requireErpRouteAccess("lances");
-  if (!empresaAtiva?.id) throw new Error("Empresa ativa não encontrada.");
+  if (!empresaAtiva?.id) throw new ErroValidacaoLance("Empresa ativa não encontrada.");
 
   const cotaId = String(formData.get("cota_id") ?? "");
-  if (!cotaId) throw new Error("ID da cota obrigatório.");
+  if (!cotaId) throw new ErroValidacaoLance("ID da cota obrigatório.");
 
   const num = (k: string) => {
     const v = formData.get(k);
@@ -599,7 +641,7 @@ export async function salvarEstrategiaLanceCompletaAction(formData: FormData) {
 
   // A data editável da estratégia não substitui o protocolo nem a data da oferta do robô.
   const dataLance = normalizeDate(String(formData.get("data_lance") ?? "").trim()) ?? obterHojeCuiaba();
-  if (!dataCalendarioValida(dataLance)) throw new Error("Informe uma data de lance válida.");
+  if (!dataCalendarioValida(dataLance)) throw new ErroValidacaoLance("Informe uma data de lance válida.");
   const dataVencimento = normalizeDate(String(formData.get("data_vencimento") ?? "").trim());
 
   const lanceFixoAtivo = formData.get("lance_fixo_ativo") === "on";
@@ -660,7 +702,7 @@ export async function salvarEstrategiaLanceCompletaAction(formData: FormData) {
     .eq("id", cotaId)
     .eq("empresa_id", empresaAtiva.id)
     .single();
-  if (cotaErr || !cota) throw new Error("Cota não encontrada nesta empresa.");
+  if (cotaErr || !cota) throw new ErroValidacaoLance("Cota não encontrada nesta empresa.");
 
   const grupo = Array.isArray(cota.grupo) ? cota.grupo[0] : cota.grupo;
   const modalidadesDoGrupo = (Array.isArray(grupo?.modalidades) ? grupo.modalidades : grupo?.modalidades ? [grupo.modalidades] : [])
@@ -672,19 +714,19 @@ export async function salvarEstrategiaLanceCompletaAction(formData: FormData) {
     if (!ativo) return percentual;
     const cadastro = modalidades.find((item) => item.tipo === tipo);
     const nome = tipo === "FIXO" ? "lance fixo" : "segundo lance fixo";
-    if (modalidades.length && !cadastro) throw new Error("Este grupo não possui " + nome + " habilitado.");
+    if (modalidades.length && !cadastro) throw new ErroValidacaoLance("Este grupo não possui " + nome + " habilitado.");
     if (cadastro?.percentual != null && percentual != null && Math.abs(cadastro.percentual - percentual) > 0.0001) {
-      throw new Error("O percentual do " + nome + " deste grupo é " + cadastro.percentual + "%.");
+      throw new ErroValidacaoLance("O percentual do " + nome + " deste grupo é " + cadastro.percentual + "%.");
     }
     if (cadastro && embutido != null && (embutido < 0 || embutido > cadastro.embutidoMaximo + 0.0001)) {
-      throw new Error("O limite de embutido do " + nome + " é " + cadastro.embutidoMaximo + "%.");
+      throw new ErroValidacaoLance("O limite de embutido do " + nome + " é " + cadastro.embutidoMaximo + "%.");
     }
     return cadastro?.percentual ?? percentual;
   };
   const fixoEfetivo = conferirFixo("FIXO", lanceFixoAtivo, lanceFixoPercentual, lanceFixoEmbutidoPercentual);
   const segundoFixoEfetivo = conferirFixo("SEGUNDO_FIXO", segundoLanceFixoAtivo, segundoLanceFixoPercentual, segundoLanceFixoEmbutidoPercentual);
   if (lanceFidelidadeAtivo && modalidades.length && !modalidades.some((item) => item.tipo === "FIDELIDADE")) {
-    throw new Error("Este grupo não possui lance fidelidade habilitado.");
+    throw new ErroValidacaoLance("Este grupo não possui lance fidelidade habilitado.");
   }
 
   const { data: resultadosGrupo } = cota.grupo_id
@@ -692,7 +734,7 @@ export async function salvarEstrategiaLanceCompletaAction(formData: FormData) {
     : { data: [] };
   const maxLanceLivre = maxLanceLivreUltimaAssembleia(resultadosGrupo as Array<{ assembleia_numero?: number | null; cotas?: unknown }>);
   if (lanceLivrePercentual && maxLanceLivre && lanceLivrePercentual > maxLanceLivre + 0.0001) {
-    throw new Error(`O lance livre informado (${lanceLivrePercentual}%) ultrapassa o máximo registrado na última assembleia (${maxLanceLivre.toFixed(4)}%).`);
+    throw new ErroValidacaoLance(`O lance livre informado (${lanceLivrePercentual}%) ultrapassa o máximo registrado na última assembleia (${maxLanceLivre.toFixed(4)}%).`);
   }
 
   const maxEmbutidoLivre = Math.round(Math.max(
@@ -753,6 +795,7 @@ export async function salvarEstrategiaLanceCompletaAction(formData: FormData) {
     observacoes,
     ativa: true,
     consultor_responsavel_id: consultorResponsavelId,
+    updated_by_usuario_id: usuario.id,
     updated_at: new Date().toISOString(),
   };
 
@@ -775,10 +818,10 @@ export async function salvarEstrategiaLanceCompletaAction(formData: FormData) {
     .select("id")
     .single();
 
-  if (saveErr) throw new Error(`Erro ao salvar estratégia: ${saveErr.message}`);
+  if (saveErr) throw new Error(saveErr.message);
 
   // Inserir histórico
-  await adminSupabase.from("cota_estrategias_lance_historico").insert({
+  const { error: erroHistorico } = await adminSupabase.from("cota_estrategias_lance_historico").insert({
     empresa_id: empresaAtiva.id,
     estrategia_id: saved.id,
     cota_definitiva_id: cotaId,
@@ -790,14 +833,24 @@ export async function salvarEstrategiaLanceCompletaAction(formData: FormData) {
 
   revalidatePath("/erp/lances");
   revalidatePath("/erp");
-  return { cotaId, estrategiaAtualizadaEm: String(dadosUpsert.updated_at) };
+  if (erroHistorico) console.error("Falha ao registrar o histórico da estratégia", erroHistorico);
+  return { cotaId, estrategiaAtualizadaEm: String(dadosUpsert.updated_at), historicoRegistrado: !erroHistorico };
 }
 
 export async function solicitarNovaOfertaLanceAction(cotaId: string, estrategiaAtualizadaEm: string) {
+  try {
+    const dados = await solicitarNovaOfertaLance(cotaId, estrategiaAtualizadaEm);
+    return { ok: true as const, ...dados };
+  } catch (error) {
+    return { ok: false as const, mensagem: erroDaAcao(error, "Não foi possível colocar a oferta na fila.") };
+  }
+}
+
+async function solicitarNovaOfertaLance(cotaId: string, estrategiaAtualizadaEm: string) {
   const { empresaAtiva, usuario, allowedAccess } = await requireErpRouteAccess("lances");
-  if (!allowedAccess.includes("robos")) throw new Error("Sua conta não tem acesso à execução de robôs.");
+  if (!allowedAccess.includes("robos")) throw new ErroValidacaoLance("Sua conta não tem acesso à execução de robôs.");
   if (!/^[a-f0-9-]{36}$/i.test(cotaId) || !Number.isFinite(Date.parse(estrategiaAtualizadaEm))) {
-    throw new Error("Selecione uma cota com estratégia salva.");
+    throw new ErroValidacaoLance("Selecione uma cota com estratégia salva.");
   }
 
   const supabase = await createClient();
@@ -805,19 +858,19 @@ export async function solicitarNovaOfertaLanceAction(cotaId: string, estrategiaA
     .select("id, numero_cota, status, contemplada, robo_boleto_login, administradora_id, participante_comercial_id, venda:vendas(status,cliente:clientes(nao_executar_lance_automatico))")
     .eq("id", cotaId).eq("empresa_id", empresaAtiva.id).maybeSingle();
   if (cotaError || !cota?.numero_cota || cota.contemplada || ["cancelada", "contemplada"].includes(cota.status)) {
-    throw new Error("A cota não está disponível para nova oferta.");
+    throw new ErroValidacaoLance("A cota não está disponível para nova oferta.");
   }
 
   const venda = Array.isArray(cota.venda) ? cota.venda[0] : cota.venda;
   const cliente = Array.isArray(venda?.cliente) ? venda.cliente[0] : venda?.cliente;
   if (!venda || venda.status === "cancelada" || cliente?.nao_executar_lance_automatico) {
-    throw new Error("A venda ou o cliente está bloqueado para lances automáticos.");
+    throw new ErroValidacaoLance("A venda ou o cliente está bloqueado para lances automáticos.");
   }
   const { data: participante, error: participanteError } = await supabase.from("participantes_comerciais")
     .select("id, escopo_visualizacao").eq("empresa_id", empresaAtiva.id).eq("usuario_id", usuario.id).maybeSingle();
   if (participanteError || (participante && ["VINCULADOS", "CRIADOS", "VINCULADOS_OU_CRIADOS"].includes(participante.escopo_visualizacao)
     && participante.id !== cota.participante_comercial_id)) {
-    throw new Error("A cota não está no seu escopo operacional.");
+    throw new ErroValidacaoLance("A cota não está no seu escopo operacional.");
   }
 
   const admin = createAdminClient();
@@ -833,10 +886,10 @@ export async function solicitarNovaOfertaLanceAction(cotaId: string, estrategiaA
   const estrategia = estrategiaRes.data;
   if (estrategiaRes.error || !estrategia?.ativa ||
     !(estrategia.lance_livre_ativo || estrategia.lance_fixo_ativo || estrategia.segundo_lance_fixo_ativo)) {
-    throw new Error("Para solicitar a oferta, salve uma estratégia ativa com lance livre, fixo ou segundo fixo.");
+    throw new ErroValidacaoLance("Para solicitar a oferta, salve uma estratégia ativa com lance livre, fixo ou segundo fixo.");
   }
   if (Date.parse(estrategia.updated_at) !== Date.parse(estrategiaAtualizadaEm)) {
-    throw new Error("A estratégia foi alterada. Reabra a cota e revise os valores.");
+    throw new ErroValidacaoLance("A estratégia foi alterada. Reabra a cota e revise os valores.");
   }
 
   const robos = (robosRes.data ?? []).filter((robo) => {
@@ -846,14 +899,14 @@ export async function solicitarNovaOfertaLanceAction(cotaId: string, estrategiaA
       && (!config.empresa_dados_id || config.empresa_dados_id === empresaAtiva.id)
       && !Array.isArray(config.cotas_alvo_ids);
   });
-  if (robosRes.error || robos.length !== 1) throw new Error("Não foi encontrado um único robô ativo para a conta operacional da cota.");
+  if (robosRes.error || robos.length !== 1) throw new ErroValidacaoLance("Não foi encontrado um único robô ativo para a conta operacional da cota.");
   const [robo] = robos;
 
   const { data: anterior, error: anteriorError } = await admin.from("robo_execucoes")
     .select("id, status, detalhes").eq("empresa_id", empresaAtiva.id).eq("robo_config_id", robo.id)
     .contains("detalhes", { cotas_alvo_ids: [cotaId], tipo_solicitacao: "RENOVACAO_ANTECIPADA" })
     .order("iniciado_em", { ascending: false }).limit(1).maybeSingle();
-  if (anteriorError) throw new Error("Não foi possível conferir a fila da cota.");
+  if (anteriorError) throw new ErroValidacaoLance("Não foi possível conferir a fila da cota.");
   if (anterior && ["PENDENTE", "PROCESSANDO"].includes(anterior.status)) {
     return { execucaoId: anterior.id, jaNaFila: true };
   }
@@ -875,7 +928,7 @@ export async function solicitarNovaOfertaLanceAction(cotaId: string, estrategiaA
       .contains("detalhes", { agendamento_chave: chave }).maybeSingle();
     if (repetida) return { execucaoId: repetida.id, jaNaFila: true };
   }
-  if (error || !execucao) throw new Error("Não foi possível colocar a oferta na fila.");
+  if (error || !execucao) throw new ErroValidacaoLance("Não foi possível colocar a oferta na fila.");
   revalidatePath("/erp/robos");
   return { execucaoId: execucao.id, jaNaFila: false };
 }
@@ -992,7 +1045,8 @@ export async function salvarEstrategiaLanceAction(
   formData: FormData
 ): Promise<BidState> {
   try {
-    await salvarEstrategiaLanceCompletaAction(formData);
+    const resultado = await salvarEstrategiaLanceCompletaAction(formData);
+    if (!resultado.ok) return { ok: false, message: resultado.mensagem };
     return { ok: true, message: "Estratégia salva; histórico preservado." };
   } catch (error) {
     return {

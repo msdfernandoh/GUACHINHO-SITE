@@ -32,6 +32,7 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
   const [filtroConsultor, setFiltroConsultor] = useState("");
   const [filtroSituacao, setFiltroSituacao] = useState("");
   const [filtroStatusCota, setFiltroStatusCota] = useState("");
+  const [somenteAlteradasHoje, setSomenteAlteradasHoje] = useState(false);
   const [selectedCota, setSelectedCota] = useState<CotaLanceOperacionalDTO | null>(null);
   const [comprovanteIndex, setComprovanteIndex] = useState(0);
   const [isPending, startTransition] = useTransition();
@@ -65,7 +66,12 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
   ).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
 
   // Filtragem em memória
+  const formatarDia = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Cuiaba", year: "numeric", month: "2-digit", day: "2-digit" });
+  const formatarAlteracao = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Cuiaba", dateStyle: "short", timeStyle: "short" });
+  const hoje = obterHojeCuiaba();
   const filteredRows = rows.filter((r) => {
+    if (somenteAlteradasHoje && (!r.ultimaAlteracaoEstrategia ||
+      formatarDia.format(new Date(r.ultimaAlteracaoEstrategia.em)) !== hoje)) return false;
     if (filtroAdministradora && r.administradora.nome !== filtroAdministradora) return false;
     if (filtroConsultor && (r.consultor.id ?? "sem-consultor") !== filtroConsultor) return false;
     if (filtroSituacao && r.situacaoOperacional !== filtroSituacao) return false;
@@ -264,6 +270,10 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
           <option value="INATIVO">Inativo</option>
         </select>
 
+        <label className="flex items-center gap-2 text-xs font-semibold">
+          <input type="checkbox" checked={somenteAlteradasHoje} onChange={(event) => setSomenteAlteradasHoje(event.target.checked)} />
+          Estratégias alteradas hoje
+        </label>
         <select
           value={filtroStatusCota}
           onChange={(e) => setFiltroStatusCota(e.target.value)}
@@ -321,6 +331,12 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
                         <span className="text-[10px] text-blue-600 font-medium block">
                           Consultor: {cota.consultor.nome}
                         </span>
+                          {cota.ultimaAlteracaoEstrategia && (
+                            <span className="mt-1 block text-[10px] font-semibold text-violet-700 dark:text-violet-300">
+                              Estratégia alterada em {formatarAlteracao.format(new Date(cota.ultimaAlteracaoEstrategia.em))}
+                              {cota.ultimaAlteracaoEstrategia.por ? " · " + cota.ultimaAlteracaoEstrategia.por : ""}
+                            </span>
+                          )}
                       </td>
 
                       <td className="px-4 py-3">
@@ -768,20 +784,28 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
                   try {
                     const fd = new FormData(e.currentTarget);
                     const salva = await salvarEstrategiaLanceCompletaAction(fd);
+                    if (!salva.ok) {
+                      setActionError(salva.mensagem);
+                      return;
+                    }
+                    const aviso = salva.historicoRegistrado ? "" : " O registro no histórico falhou.";
                     if (solicitar) {
-                      try {
-                        const pedido = await solicitarNovaOfertaLanceAction(salva.cotaId, salva.estrategiaAtualizadaEm);
-                        setSolicitacaoStatus(pedido.jaNaFila
-                          ? "Esta cota já tem uma solicitação em andamento."
-                          : "Estratégia salva. A nova oferta entrou na fila do robô.");
-                      } catch (error) {
-                        throw new Error("Estratégia salva. " + (error instanceof Error ? error.message : "A oferta não entrou na fila."));
+                      const pedido = await solicitarNovaOfertaLanceAction(salva.cotaId, salva.estrategiaAtualizadaEm);
+                      if (!pedido.ok) {
+                        setActionError("Estratégia salva. " + pedido.mensagem + aviso);
+                        router.refresh();
+                        return;
                       }
+                      setSolicitacaoStatus((pedido.jaNaFila
+                        ? "Estratégia salva. Esta cota já tem uma solicitação em andamento."
+                        : "Estratégia salva. A nova oferta entrou na fila do robô.") + aviso);
+                    } else {
+                      setSolicitacaoStatus("Estratégia salva." + aviso);
                     }
                     setSelectedCota(null);
-                  router.refresh();
-                } catch (err: any) {
-                  setActionError(err?.message || "Erro ao salvar estratégia de lance.");
+                    router.refresh();
+                  } catch {
+                    setActionError("Não foi possível confirmar a operação. Atualize a lista para conferir a estratégia antes de tentar novamente.");
                 } finally {
                   setIsSubmitting(false);
                 }

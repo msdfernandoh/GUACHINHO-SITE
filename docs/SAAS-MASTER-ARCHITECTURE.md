@@ -5139,3 +5139,7 @@ Os percentuais fixos vêm das regras de contemplação e a tabela de modalidades
 ### Data da estratégia e recusa de contemplação em Lances
 
 A tela sugere a data de Cuiabá e permite editá-la. O botão de recusa por lance não pago usa a mesma rotina de Assembleias e Pedras. Veja o [relatório da operação](relatorios-fases/LANCES-DATA-E-RECUSA-CONTEMPLACAO-2026-12-04.md).
+
+### Validação e conferência das estratégias de lance
+
+O ERP exibe as validações de salvar a estratégia e solicitar oferta. A listagem identifica a última edição de estratégia e oferece o filtro do dia. Veja o [relatório de conferência](relatorios-fases/LANCES-VALIDACAO-E-ULTIMA-ALTERACAO-2026-12-04.md).
