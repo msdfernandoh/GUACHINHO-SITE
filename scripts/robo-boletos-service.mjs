@@ -269,6 +269,10 @@ export async function executarRoboBoletos({
       const btnEmitir = page.getByRole('button', { name: /^Emitir Cobrança$/i }).filter({ visible: true }).and(page.locator(':enabled')).first()
       await btnEmitir.waitFor({ state: 'visible', timeout: 10_000 })
 
+      // O formulário pode continuar processando a seleção mesmo após liberar o botão.
+      await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {})
+      await page.waitForTimeout(4500)
+
       let { pdfBuffer, textoBoleto } = await capturarPdfBoleto({
         page, context, log, emitir: () => btnEmitir.click({ timeout: 15000 }),
       })

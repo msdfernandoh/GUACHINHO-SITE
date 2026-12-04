@@ -8,8 +8,13 @@ function contexto() {
     isClosed: () => false,
     locator: () => ({ innerText: async () => "Tela de pendências" }),
   });
-  const context = Object.assign(new EventEmitter(), { pages: () => [page] });
-  return { context, page };
+  const rotas = new Map();
+  const context = Object.assign(new EventEmitter(), {
+    pages: () => [page],
+    route: async (url, handler) => { rotas.set(url, handler); },
+    unroute: async (url) => { rotas.delete(url); },
+  });
+  return { context, page, rotas };
 }
 
 describe("captura de boletos em popup temporário", () => {
@@ -43,6 +48,29 @@ describe("captura de boletos em popup temporário", () => {
     expect(result.pdfBuffer.toString()).toContain("retorno lento");
     expect(context.listenerCount("response")).toBe(0);
   });
+  it("captura a impressão do Newcon antes de entregar a resposta ao visualizador", async () => {
+    const { context, page, rotas } = contexto();
+    const pdf = Buffer.from("%PDF-1.7 impressão");
+    const resposta = {
+      status: () => 200,
+      headers: () => ({ "content-type": "application/pdf" }),
+      body: async () => pdf,
+      dispose: async () => {},
+    };
+    const result = await capturarPdfBoleto({ page, context, timeoutMs: 100, emitir: async () => {
+      const [[url, handler]] = [...rotas];
+      expect(url.test("https://nwcweb.randonconsorcios.com.br/CONCM/frmConCmImpressao.aspx?op=2")).toBe(true);
+      expect(url.test("https://example.com/CONCM/frmConCmImpressao.aspx")).toBe(false);
+      await handler({
+        request: () => ({ method: () => "GET" }),
+        fetch: async () => resposta,
+        fulfill: async () => {},
+      });
+    } });
+    expect(result.pdfBuffer).toEqual(pdf);
+    expect(rotas.size).toBe(0);
+  });
+
   it("rejeita HTML servido como PDF e não imprime a tela administrativa como boleto", async () => {
     const { context, page } = contexto();
     await expect(capturarPdfBoleto({ page, context, timeoutMs: 1, emitir: async () => {

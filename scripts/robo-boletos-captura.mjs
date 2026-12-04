@@ -1,5 +1,6 @@
 // O Newcon pode abrir a janela de impressão só após concluir o processamento da cobrança.
 const TEMPO_EMISSAO_BOLETO_MS = 75_000
+const ROTA_IMPRESSAO = /^https:\/\/nwcweb[.]randonconsorcios[.]com[.]br\/CONCM\/frmConCmImpressao[.]aspx(?:\?|$)/i
 
 /** Captura também PDFs enviados pelo popup que se fecha após iniciar download. */
 export async function capturarPdfBoleto({ page, context, emitir, timeoutMs = TEMPO_EMISSAO_BOLETO_MS, log = () => {} }) {
@@ -17,7 +18,20 @@ export async function capturarPdfBoleto({ page, context, emitir, timeoutMs = TEM
   const response = res => {
     if (!/application\/pdf/i.test(res.headers()['content-type'] || '') &&
       !/\.pdf/i.test(res.headers()['content-disposition'] || '')) return
-    void res.body().then(aceitar).catch(() => {})
+    void (async () => {
+      aceitar(await res.body().catch(() => null))
+      const url = res.url?.()
+      if (capturado || !aguardando || !url || !ROTA_IMPRESSAO.test(url) ||
+        res.request().method() !== 'GET') return
+
+      // Recupera a impressão já gerada na mesma sessão, sem repetir a emissão.
+      const arquivo = await context.request.get(url, { timeout: 15_000, maxRedirects: 0 })
+      try {
+        if (arquivo.status() === 200) aceitar(await arquivo.body())
+      } finally {
+        await arquivo.dispose()
+      }
+    })().catch(() => {})
   }
   const download = async d => {
     try {
@@ -40,8 +54,28 @@ export async function capturarPdfBoleto({ page, context, emitir, timeoutMs = TEM
   for (const p of context.pages()) observar(p)
   context.on('page', novaPagina)
   context.on('response', response)
+  const interceptarImpressao = async route => {
+    if (route.request().method() !== 'GET') return route.fallback()
+    let resposta
+    try {
+      resposta = await route.fetch({ timeout: 35_000, maxRedirects: 0 })
+    } catch {
+      return route.fallback().catch(() => {})
+    }
+    try {
+      const tipo = resposta.headers()['content-type'] || ''
+      const bytes = resposta.status() === 200 && tipo.toLowerCase().includes('application/pdf')
+        ? await resposta.body().catch(() => null) : null
+      await route.fulfill({ response: resposta }).catch(() => {})
+      aceitar(bytes)
+    } finally {
+      await resposta.dispose()
+    }
+  }
+
   let timer
   try {
+    await context.route(ROTA_IMPRESSAO, interceptarImpressao)
     await emitir()
     await Promise.race([pronto, new Promise(resolve => { timer = setTimeout(resolve, timeoutMs) })])
     if (capturado) return capturado
@@ -57,6 +91,7 @@ export async function capturarPdfBoleto({ page, context, emitir, timeoutMs = TEM
   } finally {
     aguardando = false
     clearTimeout(timer)
+    await context.unroute(ROTA_IMPRESSAO, interceptarImpressao).catch(() => {})
     context.off('page', novaPagina)
     context.off('response', response)
     for (const p of downloads) { p.off('download', download); p.off('dialog', dialog) }

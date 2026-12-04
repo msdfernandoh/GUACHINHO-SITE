@@ -5125,3 +5125,5 @@ A página inicial do site parceiro e a renderização pública institucional exi
 ### Tempo de emissão de boleto no Newcon
 
 O robô mantém a captura de PDF ativa por até 75 segundos após o clique, com conclusão imediata ao receber um PDF válido. A operação está registrada no [relatório de boletos](relatorios-fases/ROBO-BOLETOS-ESPERA-PDF-2026-12-04.md).
+
+A investigação confirmou que a espera isolada não resolvia as cotas restantes. O Newcon devolvia o PDF na rota de impressão, mas a resposta podia ficar indisponível através do visualizador. O robô agora espera o processamento da seleção e lê a resposta de impressão antes de repassá-la ao visualizador. A alternativa de leitura usa a impressão já criada pela sessão autenticada, sem repetir o clique de emissão.
