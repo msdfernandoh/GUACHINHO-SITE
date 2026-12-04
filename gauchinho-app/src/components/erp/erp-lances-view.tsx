@@ -2,11 +2,13 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { obterHojeCuiaba } from "@/lib/erp/conta-corrente-periodos";
 import { CheckCircle2, AlertTriangle, Search, FileText, X, History, Loader2, Info, Ban, Trophy, Download, ChevronLeft, ChevronRight } from "lucide-react";
 import {
   salvarEstrategiaLanceCompletaAction,
   solicitarNovaOfertaLanceAction,
   alterarStatusCotaLanceAction,
+  desmarcarContemplacaoLanceAction,
   confirmarLanceOperacionalAction,
   revogarConfirmacaoLanceOperacionalAction,
   type CotaLanceOperacionalDTO,
@@ -38,6 +40,8 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
   const [statusUpdating, setStatusUpdating] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [solicitacaoStatus, setSolicitacaoStatus] = useState<string | null>(null);
+  const [cotaParaDesmarcar, setCotaParaDesmarcar] = useState<CotaLanceOperacionalDTO | null>(null);
+  const [erroRecusa, setErroRecusa] = useState<string | null>(null);
 
   // Estados do Formulário de Lance
   const [formLanceFixo, setFormLanceFixo] = useState(false);
@@ -496,7 +500,13 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
                           >
                             Detalhes / Lance
                           </button>
-                          {!['contemplada', 'cancelada'].includes(cota.statusCota.toLowerCase()) && (
+                          {cota.contemplada && cota.tipoContemplacao !== "SORTEIO" && cota.statusCota !== "cancelada" && (
+                            <button type="button" onClick={() => { setErroRecusa(null); setCotaParaDesmarcar(cota); }}
+                              className="rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[10px] font-bold text-amber-900 hover:bg-amber-100">
+                              Desmarcar contemplação
+                            </button>
+                          )}
+                          {!cota.contemplada && cota.statusCota.toLowerCase() !== "cancelada" && (
                             <>
                               <button
                                 type="button"
@@ -783,12 +793,12 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
               <div className="grid gap-3 sm:grid-cols-2">
                 {/* Data do Lance */}
                 <div>
-                  <label className="font-bold text-slate-700 dark:text-slate-300">Data do lance (preenchida após execução)</label>
+                  <label className="font-bold text-slate-700 dark:text-slate-300">Data do lance</label>
                   <input
                     type="date"
                     name="data_lance"
-                    defaultValue={selectedCota.estrategia?.dataLance || ""}
-                    readOnly={Boolean(selectedCota.estrategia?.dataLance)}
+                    defaultValue={selectedCota.estrategia?.dataLance || obterHojeCuiaba()}
+                    required
                     className="mt-1 w-full rounded-lg border border-slate-300 p-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-800"
                   />
                 </div>
@@ -1319,6 +1329,41 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
       {/* ───────────────────────────────────────────────────────────
           MODAL: REVOGAR CONFIRMAÇÃO
       ─────────────────────────────────────────────────────────── */}
+      {cotaParaDesmarcar && (
+        <div className="fixed inset-0 z-60 flex items-center justify-center bg-slate-950/60 p-4">
+          <form className="w-full max-w-md space-y-4 rounded-2xl bg-white p-5 shadow-xl dark:bg-slate-900"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const data = String(new FormData(event.currentTarget).get("data_assembleia") ?? "");
+              setErroRecusa(null);
+              startTransition(async () => {
+                try {
+                  await desmarcarContemplacaoLanceAction(cotaParaDesmarcar.id, data);
+                  setCotaParaDesmarcar(null);
+                  setSolicitacaoStatus("Recusa registrada. A cota voltou a ficar ativa.");
+                  router.refresh();
+                } catch (error) {
+                  setErroRecusa(error instanceof Error ? error.message : "Não foi possível desmarcar a contemplação.");
+                }
+              });
+            }}>
+            <h4 className="font-bold">Desmarcar contemplação</h4>
+            <p className="text-sm">Registre que o lance da cota {cotaParaDesmarcar.numeroGrupo}/{cotaParaDesmarcar.numeroCota} não foi pago. A cota volta a ficar ativa e poderá receber uma nova oferta.</p>
+            <label className="block text-sm font-semibold">
+              Data da assembleia da contemplação
+              <input type="date" name="data_assembleia" required readOnly={Boolean(cotaParaDesmarcar.dataContemplacao)}
+                defaultValue={cotaParaDesmarcar.dataContemplacao ?? ""}
+                className="mt-1 block w-full rounded-lg border border-slate-300 p-2 dark:bg-slate-800" />
+            </label>
+            {erroRecusa && <p role="alert" className="text-sm text-rose-700">{erroRecusa}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" disabled={isPending} onClick={() => setCotaParaDesmarcar(null)} className="rounded-lg border px-3 py-2 text-sm">Voltar</button>
+              <button type="submit" disabled={isPending} className="rounded-lg bg-amber-700 px-3 py-2 text-sm font-bold text-white disabled:opacity-50">{isPending ? "Registrando…" : "Confirmar recusa"}</button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {isRevokeModalOpen && selectedCota && (
         <div className="fixed inset-0 z-60 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
           <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl dark:border-slate-800 dark:bg-slate-900 space-y-3 text-xs">

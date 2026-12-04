@@ -5135,3 +5135,7 @@ O formulário mostra a média de lance livre de três assembleias verificadas e 
 ### Percentuais em Lances e Estratégias
 
 Os percentuais fixos vêm das regras de contemplação e a tabela de modalidades fornece os limites de embutido. A classificação é aplicada na tela e ao salvar. Veja o [relatório das modalidades](relatorios-fases/LANCES-MODALIDADES-GRUPO-1533-2026-12-04.md).
+
+### Data da estratégia e recusa de contemplação em Lances
+
+A tela sugere a data de Cuiabá e permite editá-la. O botão de recusa por lance não pago usa a mesma rotina de Assembleias e Pedras. Veja o [relatório da operação](relatorios-fases/LANCES-DATA-E-RECUSA-CONTEMPLACAO-2026-12-04.md).

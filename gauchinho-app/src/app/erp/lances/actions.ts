@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { classificarModalidadesLanceGrupo } from "@/lib/erp/modalidades-lance-grupo";
+import { obterHojeCuiaba } from "@/lib/erp/conta-corrente-periodos";
 import { carregarResultados } from "@/lib/erp/assembleias-resumo";
 import { indicadoresContemplacoes, normalizarCotaContemplacao, type ResultadoAssembleia } from "@/lib/erp/contemplacoes";
 import { valorCreditoPorCota } from "@/lib/erp/valor-credito-cota";
@@ -20,6 +21,8 @@ export type CotaLanceOperacionalDTO = {
   parcela: number;
   statusCota: string;
   contemplada: boolean;
+  dataContemplacao: string | null;
+  tipoContemplacao: string | null;
   cliente: {
     id: string | null;
     nome: string;
@@ -220,7 +223,7 @@ export async function fetchCotasComLancesOperacional(filters?: {
     // 2. Buscar cotas_definitivas do tenant
     let cotasQuery = supabase
       .from("cotas_definitivas")
-      .select("id, empresa_id, numero_grupo, numero_cota, valor_credito, snapshot_cota, prazo, parcela, status, participante_comercial_id, venda_id, administradora_id, grupo_id, created_at")
+      .select("id, empresa_id, numero_grupo, numero_cota, valor_credito, snapshot_cota, prazo, parcela, status, contemplada, data_contemplacao, tipo_contemplacao, participante_comercial_id, venda_id, administradora_id, grupo_id, created_at")
       .eq("empresa_id", empresaAtiva.id)
       .order("created_at", { ascending: false });
 
@@ -410,7 +413,9 @@ export async function fetchCotasComLancesOperacional(filters?: {
         prazo: Number(c.prazo || 0),
         parcela: Number(c.parcela || 0),
         statusCota: c.status || "ativa",
-        contemplada: c.status === "contemplada",
+        contemplada: Boolean(c.contemplada || c.status === "contemplada"),
+        dataContemplacao: c.data_contemplacao ?? null,
+        tipoContemplacao: c.tipo_contemplacao ?? null,
         cliente: {
           id: venda?.cliente_id || null,
           nome: venda?.cliente_nome || "Cliente",
@@ -444,7 +449,7 @@ export async function fetchCotasComLancesOperacional(filters?: {
         estrategia: est
           ? {
               id: est.id,
-              dataLance: lanceEfetivado ? est.data_lance || null : null,
+              dataLance: est.data_lance || null,
               dataVencimento: lanceEfetivado ? est.data_vencimento || null : null,
               lanceFixoAtivo: Boolean(est.lance_fixo_ativo),
               lanceFixoPercentual: est.lance_fixo_percentual ? Number(est.lance_fixo_percentual) : null,
@@ -592,9 +597,9 @@ export async function salvarEstrategiaLanceCompletaAction(formData: FormData) {
     return s;
   };
 
-  // A configuração não é um lance realizado. As datas só devem ser
-  // preenchidas pelo retorno do robô/confirmador após a oferta efetiva.
-  const dataLance = normalizeDate(String(formData.get("data_lance") ?? "").trim());
+  // A data editável da estratégia não substitui o protocolo nem a data da oferta do robô.
+  const dataLance = normalizeDate(String(formData.get("data_lance") ?? "").trim()) ?? obterHojeCuiaba();
+  if (!dataCalendarioValida(dataLance)) throw new Error("Informe uma data de lance válida.");
   const dataVencimento = normalizeDate(String(formData.get("data_vencimento") ?? "").trim());
 
   const lanceFixoAtivo = formData.get("lance_fixo_ativo") === "on";
@@ -922,6 +927,62 @@ export async function alterarStatusCotaLanceAction(
   revalidatePath("/erp/lances", "page");
   revalidatePath("/erp/vendas");
   revalidatePath("/erp");
+}
+
+function dataCalendarioValida(data: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) return false;
+  const valor = new Date(data + "T00:00:00Z");
+  return Number.isFinite(valor.getTime()) && valor.toISOString().slice(0, 10) === data;
+}
+
+export async function desmarcarContemplacaoLanceAction(cotaId: string, dataAssembleia: string) {
+  const { empresaAtiva, usuario } = await requireErpRouteAccess("lances");
+  const supabase = await createClient();
+  const { data: cota, error } = await supabase.from("cotas_definitivas")
+    .select("id, grupo_id, numero_cota, contemplada, status, data_contemplacao, tipo_contemplacao, participante_comercial_id")
+    .eq("empresa_id", empresaAtiva.id).eq("id", cotaId).maybeSingle();
+  if (error || !cota?.grupo_id || !cota.numero_cota || !cota.contemplada || cota.status === "cancelada") {
+    throw new Error("A cota contemplada não está disponível para registrar a recusa.");
+  }
+  if (cota.tipo_contemplacao === "SORTEIO") throw new Error("Esta ação é exclusiva para contemplação por lance.");
+  const data = cota.data_contemplacao ?? dataAssembleia;
+  if (!dataCalendarioValida(data)) throw new Error("Informe a data da assembleia em que ocorreu a contemplação.");
+
+  const { data: participante, error: erroParticipante } = await supabase.from("participantes_comerciais")
+    .select("id, escopo_visualizacao").eq("empresa_id", empresaAtiva.id).eq("usuario_id", usuario.id).maybeSingle();
+  if (erroParticipante || (participante && ["VINCULADOS", "CRIADOS", "VINCULADOS_OU_CRIADOS"].includes(participante.escopo_visualizacao)
+    && participante.id !== cota.participante_comercial_id)) {
+    throw new Error("A cota não está no seu escopo operacional.");
+  }
+  const admin = createAdminClient();
+  const candidatas = [];
+  for (let inicio = 0; ; inicio += 500) {
+    const { data: pagina, error: erroCarteira } = await admin.from("cotas_definitivas").select("id, numero_cota")
+      .eq("empresa_id", empresaAtiva.id).eq("grupo_id", cota.grupo_id).neq("status", "cancelada")
+      .order("id").range(inicio, inicio + 499);
+    if (erroCarteira) throw new Error("Não foi possível conferir a identidade da cota.");
+    candidatas.push(...(pagina ?? []).filter((row) => row.numero_cota &&
+      normalizarCotaContemplacao(row.numero_cota) === normalizarCotaContemplacao(cota.numero_cota)));
+    if ((pagina?.length ?? 0) < 500) break;
+  }
+  if (candidatas.length !== 1 || candidatas[0].id !== cota.id) {
+    throw new Error("Há mais de um cadastro para esse número no grupo. Confira a cota antes de desmarcar.");
+  }
+
+  const { error: erroRecusa } = await supabase.rpc("rpc_registrar_recusa_contemplacao", {
+    p_empresa_id: empresaAtiva.id, p_grupo_id: cota.grupo_id, p_numero_cota: cota.numero_cota,
+    p_data: data, p_modalidade: cota.tipo_contemplacao || "LANCE",
+  });
+  if (erroRecusa) throw new Error(erroRecusa.message);
+  const { data: atualizada, error: erroStatus } = await supabase.from("cotas_definitivas")
+    .select("status, contemplada").eq("empresa_id", empresaAtiva.id).eq("id", cota.id).maybeSingle();
+  if (erroStatus || atualizada?.status !== "ativa" || atualizada.contemplada) {
+    throw new Error("Não foi possível confirmar o retorno da cota ao status ativo.");
+  }
+  revalidatePath("/erp/lances");
+  revalidatePath("/erp/assembleias");
+  revalidatePath("/erp/vendas");
+  revalidatePath("/admin/vendas");
 }
 
 export type BidState = { ok: boolean; message: string };
