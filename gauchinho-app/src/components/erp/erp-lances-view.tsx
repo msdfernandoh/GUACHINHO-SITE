@@ -849,8 +849,9 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
                         Percentual total do lance (%)
                         <input
                           name="lance_fixo_percentual"
+                          readOnly={selectedCota.grupo.lanceFixoPercentual != null}
                           placeholder="Ex.: 25"
-                          defaultValue={selectedCota.estrategia?.lanceFixoPercentual ?? selectedCota.grupo.lanceFixoPercentual ?? ""}
+                          defaultValue={selectedCota.grupo.lanceFixoPercentual ?? selectedCota.estrategia?.lanceFixoPercentual ?? ""}
                           className="mt-1 w-full rounded-lg border border-slate-300 p-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-800"
                         />
                       </label>
@@ -894,8 +895,9 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
                         Percentual total do 2º lance (%)
                         <input
                           name="segundo_lance_fixo_percentual"
+                          readOnly={selectedCota.grupo.segundoLanceFixoPercentual != null}
                           placeholder="Ex.: 50"
-                          defaultValue={selectedCota.estrategia?.segundoLanceFixoPercentual ?? selectedCota.grupo.segundoLanceFixoPercentual ?? ""}
+                          defaultValue={selectedCota.grupo.segundoLanceFixoPercentual ?? selectedCota.estrategia?.segundoLanceFixoPercentual ?? ""}
                           className="mt-1 w-full rounded-lg border border-slate-300 p-1.5 font-mono text-xs dark:border-slate-700 dark:bg-slate-800"
                         />
                       </label>

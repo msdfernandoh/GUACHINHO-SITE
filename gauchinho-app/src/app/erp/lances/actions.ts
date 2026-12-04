@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { classificarModalidadesLanceGrupo } from "@/lib/erp/modalidades-lance-grupo";
 import { carregarResultados } from "@/lib/erp/assembleias-resumo";
 import { indicadoresContemplacoes, normalizarCotaContemplacao, type ResultadoAssembleia } from "@/lib/erp/contemplacoes";
 import { valorCreditoPorCota } from "@/lib/erp/valor-credito-cota";
@@ -152,49 +153,6 @@ function maxLanceLivreUltimaAssembleia(resultados: Array<{ assembleia_numero?: n
   return valores.every((valor) => Math.abs(valor - primeiro) <= 0.0001) ? primeiro : null;
 }
 
-function inferirModalidadeLance(nome: unknown): "LIVRE" | "FIXO" | "SEGUNDO_FIXO" | "FIDELIDADE" {
-  const texto = String(nome ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
-  if (texto.includes("LIVRE")) return "LIVRE";
-  if (texto.includes("FIDELIDADE")) return "FIDELIDADE";
-  // Não usar apenas includes("2"): nomes como "LANCE FIXO 25%" contêm o
-  // dígito 2, mas continuam sendo Lance Fixo, não 2º Lance Fixo.
-  if (texto.includes("SEGUNDO") || /(?:^|\s)2(?:º|°|O)?(?:\s|$)/.test(texto)) return "SEGUNDO_FIXO";
-  return "FIXO";
-}
-
-function percentualNoNome(nome: unknown): number | null {
-  const match = String(nome ?? "").replace(",", ".").match(/(?:^|\s)(\d+(?:\.\d+)?)\s*%?/);
-  return match ? Number(match[1]) : null;
-}
-
-function classificarModalidades(modalidades: Array<{ nome?: string | null; percentual?: number | null }>) {
-  const classificadas = modalidades.map((modalidade) => ({
-    ...modalidade,
-    tipo: inferirModalidadeLance(modalidade.nome),
-    percentual: modalidade.percentual ?? percentualNoNome(modalidade.nome),
-  }));
-
-  // O cadastro legado registra as alternativas de embutido, não o rótulo
-  // "fixo/2º fixo". Quando há duas alternativas sem tipo explícito, a maior
-  // percentual é o Lance Fixo e a menor é o 2º Lance Fixo.
-  if (classificadas.length > 1 && classificadas.every((modalidade) => modalidade.tipo === "FIXO")) {
-    const ordenadas = [...classificadas].sort((a, b) => (b.percentual ?? 0) - (a.percentual ?? 0));
-    ordenadas.forEach((modalidade, index) => {
-      modalidade.tipo = index === 0 ? "FIXO" : "SEGUNDO_FIXO";
-    });
-    return classificadas.map((modalidade) => ordenadas.find((item) => item === modalidade) ?? modalidade);
-  }
-
-  return classificadas;
-}
-
-function modalidadeHabilitada(modalidades: Array<{ nome?: string | null }> | null | undefined, tipo: "LIVRE" | "FIXO" | "SEGUNDO_FIXO" | "FIDELIDADE") {
-  const normalizadas = classificarModalidades(modalidades ?? []).map((modalidade) => modalidade.tipo);
-  // Lance Livre é padrão operacional de todos os grupos; o cadastro
-  // personalizado controla apenas as modalidades adicionais.
-  return tipo === "LIVRE" || normalizadas.length === 0 || normalizadas.includes(tipo);
-}
-
 export type LancesDashboardStats = {
   totalCotas: number;
   comLanceAtivo: number;
@@ -306,7 +264,7 @@ export async function fetchCotasComLancesOperacional(filters?: {
         ? supabase.from("administradoras").select("id, nome").in("id", adminIds)
         : Promise.resolve({ data: [] }),
       grupoIds.length > 0
-        ? supabase.from("grupos_consorcio").select("id, codigo_grupo, permite_lance_embutido, percentual_lance_embutido, tipo_administradora_id, ultima_assembleia_numero").in("id", grupoIds)
+        ? supabase.from("grupos_consorcio").select("id, codigo_grupo, permite_lance_embutido, percentual_lance_embutido, tipo_administradora_id, ultima_assembleia_numero, regras_contemplacao").in("id", grupoIds)
         : Promise.resolve({ data: [] }),
       opcaoCotaIds.length > 0
         ? supabase.from("grupos_cotas").select("id, saldo_devedor").in("id", opcaoCotaIds)
@@ -404,12 +362,9 @@ export async function fetchCotasComLancesOperacional(filters?: {
           est?.protocolo_segundo_lance_fixo ||
           est?.confirmado,
       );
-      const modalidades = classificarModalidades(modalidadesByGrupo.get(c.grupo_id) ?? []).map((m) => ({
-        tipo: m.tipo,
-        percentual: m.percentual,
-        embutidoMaximo: Math.round(Number((m as any).percentual_lance_embutido || grupo?.percentual_lance_embutido || 0)),
-        nome: String(m.nome || "Modalidade"),
-      }));
+      const modalidades = classificarModalidadesLanceGrupo(
+        modalidadesByGrupo.get(c.grupo_id) ?? [], grupo?.regras_contemplacao, grupo?.percentual_lance_embutido,
+      );
       const primeiroFixo = modalidades.find((m) => m.tipo === "FIXO");
       const segundoFixo = modalidades.find((m) => m.tipo === "SEGUNDO_FIXO");
       const hist = histByCota.get(c.id) ?? [];
@@ -696,7 +651,7 @@ export async function salvarEstrategiaLanceCompletaAction(formData: FormData) {
   // Buscar cota para validação de crédito e regras de grupo
   const { data: cota, error: cotaErr } = await adminSupabase
     .from("cotas_definitivas")
-    .select("valor_credito, snapshot_cota, grupo_id, grupo:grupos_consorcio(percentual_lance_embutido, modalidades:grupos_modalidades_lance(nome,ativo,percentual_lance_embutido))")
+    .select("valor_credito, snapshot_cota, grupo_id, grupo:grupos_consorcio(percentual_lance_embutido,regras_contemplacao, modalidades:grupos_modalidades_lance(nome,ativo,percentual_lance_embutido,ordem))")
     .eq("id", cotaId)
     .eq("empresa_id", empresaAtiva.id)
     .single();
@@ -705,10 +660,27 @@ export async function salvarEstrategiaLanceCompletaAction(formData: FormData) {
   const grupo = Array.isArray(cota.grupo) ? cota.grupo[0] : cota.grupo;
   const modalidadesDoGrupo = (Array.isArray(grupo?.modalidades) ? grupo.modalidades : grupo?.modalidades ? [grupo.modalidades] : [])
     .filter((modalidade: any) => modalidade?.ativo !== false);
-  if (lanceFixoAtivo && !modalidadeHabilitada(modalidadesDoGrupo, "FIXO")) throw new Error("Este grupo não possui lance fixo habilitado.");
-  if (segundoLanceFixoAtivo && !modalidadeHabilitada(modalidadesDoGrupo, "SEGUNDO_FIXO")) throw new Error("Este grupo não possui segundo lance fixo habilitado.");
-  if (lanceFidelidadeAtivo && !modalidadeHabilitada(modalidadesDoGrupo, "FIDELIDADE")) throw new Error("Este grupo não possui lance fidelidade habilitado.");
-  if (lanceLivreAtivo && !modalidadeHabilitada(modalidadesDoGrupo, "LIVRE")) throw new Error("Este grupo não possui lance livre habilitado.");
+  const modalidades = classificarModalidadesLanceGrupo(
+    modalidadesDoGrupo, grupo?.regras_contemplacao, grupo?.percentual_lance_embutido,
+  );
+  const conferirFixo = (tipo: "FIXO" | "SEGUNDO_FIXO", ativo: boolean, percentual: number | null, embutido: number | null) => {
+    if (!ativo) return percentual;
+    const cadastro = modalidades.find((item) => item.tipo === tipo);
+    const nome = tipo === "FIXO" ? "lance fixo" : "segundo lance fixo";
+    if (modalidades.length && !cadastro) throw new Error("Este grupo não possui " + nome + " habilitado.");
+    if (cadastro?.percentual != null && percentual != null && Math.abs(cadastro.percentual - percentual) > 0.0001) {
+      throw new Error("O percentual do " + nome + " deste grupo é " + cadastro.percentual + "%.");
+    }
+    if (cadastro && embutido != null && (embutido < 0 || embutido > cadastro.embutidoMaximo + 0.0001)) {
+      throw new Error("O limite de embutido do " + nome + " é " + cadastro.embutidoMaximo + "%.");
+    }
+    return cadastro?.percentual ?? percentual;
+  };
+  const fixoEfetivo = conferirFixo("FIXO", lanceFixoAtivo, lanceFixoPercentual, lanceFixoEmbutidoPercentual);
+  const segundoFixoEfetivo = conferirFixo("SEGUNDO_FIXO", segundoLanceFixoAtivo, segundoLanceFixoPercentual, segundoLanceFixoEmbutidoPercentual);
+  if (lanceFidelidadeAtivo && modalidades.length && !modalidades.some((item) => item.tipo === "FIDELIDADE")) {
+    throw new Error("Este grupo não possui lance fidelidade habilitado.");
+  }
 
   const { data: resultadosGrupo } = cota.grupo_id
     ? await adminSupabase.from("grupo_assembleias_resultados").select("assembleia_numero, cotas").eq("grupo_id", cota.grupo_id).order("assembleia_numero", { ascending: false })
@@ -754,10 +726,10 @@ export async function salvarEstrategiaLanceCompletaAction(formData: FormData) {
     data_lance: dataLance,
     data_vencimento: dataVencimento,
     lance_fixo_ativo: lanceFixoAtivo,
-    lance_fixo_percentual: lanceFixoPercentual,
+    lance_fixo_percentual: fixoEfetivo,
     lance_fixo_valor: lanceFixoValor,
     segundo_lance_fixo_ativo: segundoLanceFixoAtivo,
-    segundo_lance_fixo_percentual: segundoLanceFixoPercentual,
+    segundo_lance_fixo_percentual: segundoFixoEfetivo,
     segundo_lance_fixo_valor: segundoLanceFixoValor,
     lance_fidelidade_ativo: lanceFidelidadeAtivo,
     lance_fidelidade_percentual: lanceFidelidadePercentual,

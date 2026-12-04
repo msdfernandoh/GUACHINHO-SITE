@@ -5131,3 +5131,7 @@ A investigação confirmou que a espera isolada não resolvia as cotas restantes
 ### Lances e Estratégias por cota
 
 O formulário mostra a média de lance livre de três assembleias verificadas e a quantidade de cotas ativas sorteadas na última delas. A solicitação de nova oferta é direcionada a uma cota e à revisão salva, por meio da fila existente. Veja o [relatório de Lances e Estratégias](relatorios-fases/LANCES-INDICADORES-E-NOVA-OFERTA-2026-12-04.md).
+
+### Percentuais em Lances e Estratégias
+
+Os percentuais fixos vêm das regras de contemplação e a tabela de modalidades fornece os limites de embutido. A classificação é aplicada na tela e ao salvar. Veja o [relatório das modalidades](relatorios-fases/LANCES-MODALIDADES-GRUPO-1533-2026-12-04.md).
