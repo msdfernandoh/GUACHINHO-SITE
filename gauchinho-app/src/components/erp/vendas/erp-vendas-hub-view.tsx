@@ -98,6 +98,7 @@ export type VendaItem = {
   cliente_email: string | null;
   cliente_telefone: string | null;
   retirar_boleto_automatico?: boolean;
+  nao_executar_boleto_automatico?: boolean;
   valor_credito: number;
   prazo: number;
   parcela: number;
@@ -142,6 +143,12 @@ export type CotaItem = {
   robo_boleto_login?: "GAUCHINHO_ERONI" | "RACON_FERNANDO" | null;
   retirar_boleto_automatico?: boolean;
 };
+
+type BuscaBoletos = { id: string; url: string; cotas: string[] };
+
+function RotuloBoleto({ children }: { children: string }) {
+  return <span aria-hidden="true" className="mb-1 block text-[10px] font-bold uppercase text-slate-500 @[64rem]/boletos:hidden dark:text-slate-400">{children}</span>;
+}
 
 export type ParticipanteSimples = {
   id: string;
@@ -291,10 +298,13 @@ export function ErpVendasHubView({
   const [abaAtiva, setAbaAtiva] = useState<"vendas" | "boletos">("vendas");
   const [filtroStatusBoleto, setFiltroStatusBoleto] = useState<"todos" | "aguardando" | "baixado" | "enviado">("todos");
   const [filtroArquivoBoleto, setFiltroArquivoBoleto] = useState<"todos" | "com_boleto" | "sem_boleto">("todos");
+  const [mostrarCanceladasBoletos, setMostrarCanceladasBoletos] = useState(false);
   const [cotaHistoricoBoleto, setCotaHistoricoBoleto] = useState<{ venda: VendaItem; cota: CotaItem | null } | null>(null);
   const [controleCotas, setControleCotas] = useState<Record<string, { login: CotaItem["robo_boleto_login"]; retirar: boolean }>>({});
   const [boletosEnvios, setBoletosEnvios] = useState<BoletoEnvioItem[]>(boletosEnviosIniciais);
-  const [buscandoBoletoCotaId, setBuscandoBoletoCotaId] = useState<string | null>(null);
+  const [enfileirandoBoletos, setEnfileirandoBoletos] = useState<string[]>([]);
+  const [buscasBoletos, setBuscasBoletos] = useState<BuscaBoletos[]>([]);
+  const [resumoBuscaBoletos, setResumoBuscaBoletos] = useState("");
   const [baixandoBoletosFiltrados, setBaixandoBoletosFiltrados] = useState(false);
   useEffect(() => {
     setBoletosEnvios(boletosEnviosIniciais);
@@ -541,7 +551,8 @@ export function ErpVendasHubView({
       // A carteira de boletos inclui cotas de vendas anteriores que já estavam
       // na carteira no mês, mesmo enquanto o PDF da competência está pendente.
       const carteiraDoMes = !antesDaProximaCobranca && Boolean(competenciaInicialBoletos && competenciaInicialBoletos <= competencia) &&
-        cotasDaVenda.some((c) => c.status === "ativa" || c.status === "contemplada");
+        cotasDaVenda.some((c) => c.status === "ativa" || c.status === "contemplada" ||
+          (mostrarCanceladasBoletos && c.status === "cancelada"));
       if (
         competencia !== "todos" &&
         referenciaVenda !== competencia &&
@@ -569,11 +580,6 @@ export function ErpVendasHubView({
       }
 
       // 3. Filtro por Grupo
-      // Nunca reaproveitar o filtro de consultor como se fosse o login Racon.
-      // A conta é uma propriedade da cota e só limita a operação de boletos.
-      if (abaAtiva === "boletos" && filtroContaRacon !== "todos" && !cotasDaVenda.some((c) => c.robo_boleto_login === filtroContaRacon)) {
-        return false;
-      }
       if (filtroGrupo !== "todos") {
         const matchGrupoVenda = chaveGrupoFiltro(v.grupo_id, v.grupo_codigo) === filtroGrupo;
         const matchGrupoCota = cotasDaVenda.some((c) => chaveGrupoFiltro(c.grupo_id, c.numero_grupo) === filtroGrupo);
@@ -600,7 +606,7 @@ export function ErpVendasHubView({
 
       return true;
     });
-  }, [vendas, cotasPorVenda, boletosEnvios, competencia, abaAtiva, filtroConsultor, filtroContaRacon, consultoresDisponiveis, filtroGrupo, termoCotaLimpo, palavrasBusca]);
+  }, [vendas, cotasPorVenda, boletosEnvios, competencia, abaAtiva, mostrarCanceladasBoletos, filtroConsultor, consultoresDisponiveis, filtroGrupo, termoCotaLimpo, palavrasBusca]);
 
   const cotasFiltradas = useMemo(() => {
     return cotas.filter((c) => {
@@ -678,7 +684,11 @@ export function ErpVendasHubView({
   // Cálculos e dados para a aba de Controle de Boletos
 
   const operacoesBoletos = useMemo(() => {
-    return operacoesPorCota.map((op) => {
+    return operacoesPorCota.flatMap((op) => {
+      const cancelada = op.cota?.status === "cancelada" || op.venda.status === "cancelada";
+      const login = op.cota ? (controleCotas[op.cota.id]?.login ?? op.cota.robo_boleto_login) : null;
+      if ((!mostrarCanceladasBoletos && cancelada) || (filtroContaRacon !== "todos" && login !== filtroContaRacon)) return [];
+
       const envio = boletosEnvios.find(
         (b) =>
           b.venda_id === op.venda.id &&
@@ -689,16 +699,17 @@ export function ErpVendasHubView({
         .filter((b) => b.venda_id === op.venda.id && (op.cota?.id ? b.cota_id === op.cota.id : true))
         .sort((a, b) => (b.competencia || "").localeCompare(a.competencia || "") || (b.enviado_em || "").localeCompare(a.enviado_em || ""));
 
-      return {
+      return [{
         ...op,
+        cancelada,
         competencia: competenciaBoletoAtual,
         envio,
         historico,
         statusBoleto: envio?.status_boleto || "aguardando",
         temArquivoBoleto: Boolean(envio?.arquivo_url || envio?.arquivo_storage_path),
-      };
+      }];
     });
-  }, [operacoesPorCota, boletosEnvios, competenciaBoletoAtual]);
+  }, [operacoesPorCota, boletosEnvios, competenciaBoletoAtual, mostrarCanceladasBoletos, filtroContaRacon, controleCotas]);
 
   const operacoesBoletosFiltradas = useMemo(() => {
     return operacoesBoletos.filter((op) => {
@@ -716,8 +727,23 @@ export function ErpVendasHubView({
   const totalBoletosComArquivo = operacoesBoletos.filter((op) => op.temArquivoBoleto).length;
   const totalBoletosSemArquivo = totalBoletosMes - totalBoletosComArquivo;
   const taxaConclusaoBoletos = totalBoletosMes > 0 ? Math.round((totalBoletosEnviados / totalBoletosMes) * 100) : 0;
-
   const boletosFiltradosComArquivo = operacoesBoletosFiltradas.filter((op) => Boolean(op.envio?.arquivo_url));
+
+  function prepararBuscaBoleto({ venda, cota, cancelada, temArquivoBoleto }: (typeof operacoesBoletos)[number]) {
+    if (cancelada || temArquivoBoleto || !cota?.numero_cota?.trim() || cota.id.startsWith("venda-cota-")) return null;
+    const controle = controleCotas[cota.id];
+    const login = controle ? controle.login : cota.robo_boleto_login;
+    const retirar = controle ? controle.retirar : cota.retirar_boleto_automatico;
+    if (!retirar || !login || venda.nao_executar_boleto_automatico) return null;
+    const roboId = robosBoletosPorLogin[login];
+    return roboId ? { cotaId: cota.id, roboId } : null;
+  }
+
+  const cotasEmBusca = new Set([...enfileirandoBoletos, ...buscasBoletos.flatMap((busca) => busca.cotas)]);
+  const boletosPendentes = operacoesBoletosFiltradas.flatMap((op) => {
+    const alvo = prepararBuscaBoleto(op);
+    return alvo && !cotasEmBusca.has(alvo.cotaId) ? [alvo] : [];
+  });
 
   async function baixarTodosBoletosFiltrados() {
     if (boletosFiltradosComArquivo.length === 0) { setModalErro("Nenhum boleto com PDF foi encontrado para os filtros aplicados."); return; }
@@ -737,45 +763,118 @@ export function ErpVendasHubView({
     } catch (error: any) { setModalErro(error?.message || "Não foi possível gerar o ZIP dos boletos."); } finally { setBaixandoBoletosFiltrados(false); }
   }
 
-  async function buscarBoletoCota(cota: CotaItem) {
-    const cotaId = cota.id;
-    const informar = (mensagem: string) =>
-      setRetornoBuscaBoleto((atual) => ({ ...atual, [cotaId]: mensagem }));
-    if (competenciaBoletoAtual !== obterHojeCuiaba().slice(0, 7)) {
-      informar("A busca automática usa o mês corrente. Selecione esse mês para buscar o boleto.");
-      return;
+  async function buscarBoletos(alvos: { cotaId: string; roboId: string }[]) {
+    if (competenciaBoletoAtual !== mesCorrente || alvos.length === 0) return;
+
+    const lotes = new Map<string, string[]>();
+    for (const { cotaId, roboId } of alvos) {
+      const cotas = lotes.get(roboId) ?? [];
+      cotas.push(cotaId);
+      lotes.set(roboId, cotas);
     }
-    const login = controleCotas[cotaId]?.login ?? cota.robo_boleto_login;
-    if (!login) {
-      informar("Selecione o login do robô para esta cota antes de buscar o boleto.");
-      return;
-    }
-    const roboBoletosId = robosBoletosPorLogin[login];
-    if (!roboBoletosId) {
-      informar("Nenhum robô de boletos ativo foi encontrado para o login desta cota.");
-      return;
-    }
-    setBuscandoBoletoCotaId(cotaId);
+    const informar = (ids: string[], mensagem: string) =>
+      setRetornoBuscaBoleto((atual) => ({ ...atual, ...Object.fromEntries(ids.map((id) => [id, mensagem])) }));
+
+    const ids = alvos.map(({ cotaId }) => cotaId);
+    setEnfileirandoBoletos(ids);
+    setResumoBuscaBoletos("Enviando pedidos de busca…");
+    informar(ids, "Enviando pedido…");
+
+    let encaminhadas = 0;
     try {
-      const url = `/api/automacoes/robos/${roboBoletosId}/executar`;
-      const response = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ forcarReexecucao: true, cotasAlvoIds: [cotaId] }),
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || "Não foi possível enfileirar a busca do boleto.");
-      const alvos = result.execucao?.detalhes?.cotas_alvo_ids;
-      if (!Array.isArray(alvos) || !alvos.includes(cotaId)) {
-        throw new Error("O robô está ocupado com outra execução. Tente buscar este boleto novamente quando ela terminar.");
+      for (const [roboId, cotas] of lotes) {
+        const url = `/api/automacoes/robos/${roboId}/executar`;
+        for (let inicio = 0; inicio < cotas.length; inicio += 500) {
+          const cotasAlvoIds = cotas.slice(inicio, inicio + 500);
+          try {
+            const response = await fetch(url, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ competenciaBoleto: competenciaBoletoAtual, cotasAlvoIds }),
+            });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(result.error || "Não foi possível registrar a busca.");
+            const execucao = result.execucao;
+            const alvosRegistrados: unknown = execucao?.detalhes?.cotas_alvo_ids;
+            if (!execucao?.id || !Array.isArray(alvosRegistrados) || !cotasAlvoIds.every((id) => alvosRegistrados.includes(id))) {
+              throw new Error("A fila não confirmou as cotas selecionadas. Tente novamente.");
+            }
+
+            encaminhadas += cotasAlvoIds.length;
+            informar(cotasAlvoIds, execucao.status === "PROCESSANDO" ? "Robô buscando no Newcon…" : "Na fila. Aguardando o Runner…");
+            setBuscasBoletos((atuais) => {
+              const rastreada = atuais.find((busca) => busca.id === execucao.id);
+              const cotas = [...new Set([...(rastreada?.cotas ?? []), ...cotasAlvoIds])];
+              return [...atuais.filter((busca) => busca.id !== execucao.id), { id: execucao.id, url, cotas }];
+            });
+          } catch (error) {
+            informar(cotasAlvoIds, error instanceof Error ? error.message : "Erro ao registrar a busca.");
+          }
+        }
       }
-      informar("Busca registrada. Acompanhe o andamento na Central de Robôs.");
-    } catch (error: any) {
-      informar(error?.message || "Erro ao enfileirar a busca do boleto.");
     } finally {
-      setBuscandoBoletoCotaId(null);
+      setResumoBuscaBoletos(`Busca encaminhada para ${encaminhadas} de ${ids.length} cota(s).`);
+      setEnfileirandoBoletos([]);
     }
   }
+
+  useEffect(() => {
+    if (buscasBoletos.length === 0) return;
+    let cancelada = false;
+    let timer: ReturnType<typeof setTimeout>;
+
+    async function atualizar() {
+      const concluidas: string[] = [];
+      const mensagens: Record<string, string> = {};
+      await Promise.all(buscasBoletos.map(async ({ id, url, cotas }) => {
+        const informar = (mensagem: string) => cotas.forEach((cota) => { mensagens[cota] = mensagem; });
+        try {
+          const consulta = await fetch(`${url}?execucaoId=${encodeURIComponent(id)}`, { cache: "no-store" });
+          if (!consulta.ok) throw new Error("Consulta indisponível");
+          const { execucoes } = await consulta.json();
+          const execucao = execucoes?.find((item: { id: string }) => item.id === id);
+          if (!execucao) throw new Error("Execução indisponível");
+          if (execucao.status === "PENDENTE") {
+            informar("Na fila. Aguardando o Runner…");
+            return;
+          }
+          if (execucao.status === "PROCESSANDO") {
+            informar("Robô buscando no Newcon…");
+            return;
+          }
+
+          const resultado = execucao.resultado?.boletos;
+          const sucessos = new Set((resultado?.sucessos || []).map((item: { cota_id: string }) => item.cota_id));
+          const falhas = new Set((resultado?.falhas || []).map((item: { cota_id: string }) => item.cota_id));
+          for (const cota of cotas) {
+            if (sucessos.has(cota)) mensagens[cota] = "Boleto disponível.";
+            else if (execucao.status === "CANCELADO") mensagens[cota] = "Busca cancelada.";
+            else if (falhas.has(cota) || (execucao.status === "ERRO" && !resultado)) {
+              mensagens[cota] = "Falha na busca. Veja o motivo na Central de Robôs.";
+            } else mensagens[cota] = "Busca concluída sem baixar um novo PDF.";
+          }
+          concluidas.push(id);
+        } catch {
+          informar("Aguardando atualização da fila…");
+        }
+      }));
+      if (cancelada) return;
+
+      setRetornoBuscaBoleto((atual) => ({ ...atual, ...mensagens }));
+      if (concluidas.length > 0) {
+        setBuscasBoletos((atuais) => atuais.filter((busca) => !concluidas.includes(busca.id)));
+        router.refresh();
+      } else {
+        timer = setTimeout(atualizar, 5000);
+      }
+    }
+
+    timer = setTimeout(atualizar, 5000);
+    return () => {
+      cancelada = true;
+      clearTimeout(timer);
+    };
+  }, [buscasBoletos, router]);
 
   function handleRegistrarBoleto(
     vendaId: string,
@@ -862,11 +961,19 @@ export function ErpVendasHubView({
     });
   }
 
-  const temFiltroAtivo = competencia !== "todos" || filtroConsultor !== "todos" || filtroContaRacon !== "todos" || filtroGrupo !== "todos" || filtroCota.trim() !== "" || termoBusca.trim() !== "";
+  const filtrosBoletosAtivos = abaAtiva === "boletos" &&
+    (mostrarCanceladasBoletos || filtroStatusBoleto !== "todos" || filtroArquivoBoleto !== "todos");
+  const temFiltroAtivo = competencia !== (abaAtiva === "boletos" ? mesCorrente : "todos") || filtroConsultor !== "todos" || filtroContaRacon !== "todos" || filtroGrupo !== "todos" || filtroCota.trim() !== "" || termoBusca.trim() !== "" || filtrosBoletosAtivos;
 
   function limparFiltros() {
-    if (abaAtiva === "boletos") setMesBoletoSelecionado(null);
-    else setCompetenciaVendas("todos");
+    if (abaAtiva === "boletos") {
+      setMesBoletoSelecionado(null);
+      setMostrarCanceladasBoletos(false);
+      setFiltroStatusBoleto("todos");
+      setFiltroArquivoBoleto("todos");
+    } else {
+      setCompetenciaVendas("todos");
+    }
     setFiltroConsultor("todos");
     setFiltroContaRacon("todos");
     setFiltroGrupo("todos");
@@ -1167,7 +1274,8 @@ export function ErpVendasHubView({
                 <button
                   key={st.id}
                   type="button"
-                  onClick={() => setFiltroArquivoBoleto(st.id as "com_boleto" | "sem_boleto")}
+                  aria-pressed={filtroArquivoBoleto === st.id}
+                  onClick={() => setFiltroArquivoBoleto(filtroArquivoBoleto === st.id ? "todos" : st.id as "com_boleto" | "sem_boleto")}
                   className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1 text-xs font-bold transition cursor-pointer ${
                     filtroArquivoBoleto === st.id
                       ? "bg-indigo-600 text-white shadow-xs"
@@ -1182,21 +1290,26 @@ export function ErpVendasHubView({
                   </span>
                 </button>
               ))}
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300">
+                <input type="checkbox" checked={mostrarCanceladasBoletos} onChange={(e) => setMostrarCanceladasBoletos(e.target.checked)} />
+                Mostrar cotas canceladas
+              </label>
             </div>
           </div>
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-500 border-t border-slate-100 dark:border-slate-800">
           <span>
-            Exibindo <strong>{operacoesPorCota.length}</strong> {operacoesPorCota.length === 1 ? "operação" : "operações"} ({vendasFiltradas.length} {vendasFiltradas.length === 1 ? "venda" : "vendas"})
+            {abaAtiva === "boletos" ? <>Exibindo <strong>{operacoesBoletosFiltradas.length}</strong> cota(s) no Controle de Boletos</> :
+              <>Exibindo <strong>{operacoesPorCota.length}</strong> {operacoesPorCota.length === 1 ? "operação" : "operações"} ({vendasFiltradas.length} {vendasFiltradas.length === 1 ? "venda" : "vendas"})</>}
           </span>
-          <div className="flex items-center gap-3 font-semibold">
+          {abaAtiva === "vendas" && <div className="flex items-center gap-3 font-semibold">
             <span>Ativas: <strong className="text-emerald-700 dark:text-emerald-400">{operacoesPorCota.filter(({ cota, venda }) => (cota?.status || venda.status) === "ativa").length}</strong></span>
             <span>·</span>
             <span>Contempladas: <strong className="text-blue-700 dark:text-blue-400">{operacoesPorCota.filter(({ cota }) => cota?.status === "contemplada").length}</strong></span>
             <span>·</span>
             <span>Canceladas: <strong className="text-rose-700 dark:text-rose-400">{operacoesPorCota.filter(({ cota, venda }) => (cota?.status || venda.status) === "cancelada").length}</strong></span>
-          </div>
+          </div>}
         </div>
       </div>
 
@@ -1514,47 +1627,73 @@ export function ErpVendasHubView({
       </section>
       </div>
       ) : (
-        <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+        <section className="@container/boletos min-w-0 space-y-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-2xs sm:p-4 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex flex-wrap items-center justify-between border-b pb-3 gap-2">
             <div>
               <h2 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
                 <FileText className="h-5 w-5 text-blue-600" />
                 Controle de Boletos — Competência {formatarDataBR(competenciaBoletoAtual)} ({operacoesBoletosFiltradas.length})
               </h2>
-              <p className="text-xs text-slate-500">
-                Registre com 1 clique a baixa e o envio aos clientes com gravação de data, horário e responsável.
-              </p>
             </div>
-            <div className="flex flex-wrap items-center justify-end gap-3">
-              <button type="button" onClick={baixarTodosBoletosFiltrados} disabled={baixandoBoletosFiltrados || boletosFiltradosComArquivo.length === 0} className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-black text-indigo-800 transition hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-200" title="Baixar em um ZIP todos os PDFs que possuem boleto dentro dos filtros atuais">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => buscarBoletos(boletosPendentes)}
+                disabled={isPending || enfileirandoBoletos.length > 0 || competenciaBoletoAtual !== mesCorrente || boletosPendentes.length === 0}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-violet-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-violet-800 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Search className="h-3.5 w-3.5 shrink-0" />
+                Buscar boletos pendentes ({boletosPendentes.length})
+              </button>
+              <button
+                type="button"
+                onClick={baixarTodosBoletosFiltrados}
+                disabled={baixandoBoletosFiltrados || boletosFiltradosComArquivo.length === 0}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-black text-indigo-800 transition hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-200"
+                title="Baixar em um ZIP todos os PDFs que possuem boleto dentro dos filtros atuais"
+              >
                 <FileDown className="h-3.5 w-3.5" />
-                {baixandoBoletosFiltrados ? "Gerando ZIP..." : "Baixar " + boletosFiltradosComArquivo.length + " filtrado(s) (ZIP)"}
+                {baixandoBoletosFiltrados ? "Gerando ZIP..." : `Baixar ${boletosFiltradosComArquivo.length} filtrado(s) (ZIP)`}
               </button>
               <div className="text-xs font-bold text-slate-600 dark:text-slate-300">
                 Conclusão: <strong className="text-emerald-600">{totalBoletosEnviados} de {totalBoletosMes} ({taxaConclusaoBoletos}%)</strong>
               </div>
             </div>
           </div>
+          <p className="text-xs text-slate-600 dark:text-slate-300">
+            {competenciaBoletoAtual === mesCorrente
+              ? "Busca os boletos sem PDF nos filtros atuais, usando o login definido nas cotas autorizadas."
+              : "Selecione a competência atual para buscar boletos no Newcon."}
+          </p>
+          {(resumoBuscaBoletos || cotasEmBusca.size > 0) && (
+            <div role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md bg-violet-50 px-3 py-2 text-xs text-violet-900 dark:bg-violet-950/60 dark:text-violet-200">
+              <span>{resumoBuscaBoletos}</span>
+              {cotasEmBusca.size > 0 && <span>{cotasEmBusca.size} cota(s) na fila ou em processamento.</span>}
+              <a href="/erp/robos" className="font-semibold underline">Central de Robôs</a>
+            </div>
+          )}
 
           {operacoesBoletosFiltradas.length === 0 ? (
             <p className="p-8 text-center text-xs text-slate-500">Nenhum boleto encontrado para os filtros aplicados.</p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 text-[11px] font-bold uppercase text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                  <tr>
-                    <th className="p-3">Cliente</th>
-                    <th className="p-3">Grupo &amp; Cota</th>
-                    <th className="p-3">Consultor / SDR</th>
-                    <th className="p-3 text-center">Status do Boleto</th>
-                    <th className="p-3">Data/Hora Baixa</th>
-                    <th className="p-3">Data/Hora Envio</th>
-                    <th className="p-3">Robô de Boletos</th>
-                    <th className="p-3 text-right">Ações Rápidas (1 Clique)</th>
+              <table role="table" className="block w-full text-left text-xs @[64rem]/boletos:table @[64rem]/boletos:table-fixed">
+                <thead role="rowgroup" className="sr-only bg-slate-50 text-[11px] font-bold uppercase text-slate-500 @[64rem]/boletos:not-sr-only @[64rem]/boletos:table-header-group dark:bg-slate-800 dark:text-slate-400">
+                  <tr role="row">
+                    <th scope="col" className="w-[15%] p-2">Cliente</th>
+                    <th scope="col" className="w-[14%] p-2">Grupo e cota</th>
+                    <th scope="col" className="w-[9%] p-2">Consultor</th>
+                    <th scope="col" className="w-[11%] p-2">Status do boleto</th>
+                    <th scope="col" className="w-[10%] p-2">Baixa</th>
+                    <th scope="col" className="w-[10%] p-2">Envio</th>
+                    <th scope="col" className="w-[15%] p-2">Robô de boletos</th>
+                    <th scope="col" className="w-[16%] p-2">Ações</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {operacoesBoletosFiltradas.map(({ venda: v, cota, indice, envio, historico, statusBoleto }) => {
+                <tbody role="rowgroup" className="block divide-y divide-slate-200 @[64rem]/boletos:table-row-group dark:divide-slate-800">
+                  {operacoesBoletosFiltradas.map((op) => {
+                    const { venda: v, cota, indice, envio, historico, statusBoleto, cancelada, temArquivoBoleto } = op;
+                    const alvoBusca = prepararBuscaBoleto(op);
+                    const emBusca = Boolean(cota && cotasEmBusca.has(cota.id));
                     const zapLink = gerarLinkWhatsAppBoleto(
                       v.cliente_nome,
                       v.cliente_telefone,
@@ -1566,8 +1705,9 @@ export function ErpVendasHubView({
                     );
 
                     return (
-                      <tr key={`boleto-${v.id}-${cota?.id || "sem-cota"}`} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40 transition">
-                        <td className="p-3 font-semibold text-slate-900 dark:text-white">
+                      <tr role="row" key={`boleto-${v.id}-${cota?.id || "sem-cota"}`} className="grid grid-cols-1 py-2 [overflow-wrap:anywhere] hover:bg-slate-50/60 @[20rem]/boletos:grid-cols-2 @[46rem]/boletos:grid-cols-4 @[64rem]/boletos:table-row dark:hover:bg-slate-800/40">
+                        <td role="cell" className="min-w-0 p-2 align-top font-semibold text-slate-900 dark:text-white">
+                          <RotuloBoleto>Cliente</RotuloBoleto>
                           <div className="font-bold">{v.cliente_nome}</div>
                           {v.snapshot_venda?.somente_controle && <span className="text-xs font-bold text-violet-700">Antigos · cadastro incompleto</span>}
                           {v.cliente_cpf_cnpj && <div className="text-[10px] text-slate-400 font-mono">{v.cliente_cpf_cnpj}</div>}
@@ -1577,7 +1717,8 @@ export function ErpVendasHubView({
                             </div>
                           )}
                         </td>
-                        <td className="p-3">
+                        <td role="cell" className="min-w-0 p-2 align-top">
+                          <RotuloBoleto>Grupo e cota</RotuloBoleto>
                           <div className="flex items-center gap-1.5">
                             <span className="rounded-md bg-blue-50 px-2 py-0.5 text-[11px] font-extrabold text-blue-900 dark:bg-blue-950/60 dark:text-blue-200 border border-blue-200 dark:border-blue-800 font-mono">
                               Grupo {cota?.numero_grupo || v.grupo_codigo || "1463"}
@@ -1593,8 +1734,15 @@ export function ErpVendasHubView({
                           <div className="text-[11px] font-mono text-slate-500 mt-0.5">
                             Parcela: <strong>{brl(cota?.parcela ?? v.parcela)}</strong>
                           </div>
+                          {cancelada ? (
+                            <span className="mt-1 inline-block rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold text-rose-800 dark:bg-rose-950 dark:text-rose-200">Cancelada</span>
+                          ) : (cota?.status === "contemplada" || cota?.contemplada || (!cota && v.status === "contemplada")) && (
+                            <span className="mt-1 inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                              <Trophy className="h-3 w-3 shrink-0" /> Contemplada
+                            </span>
+                          )}
                           {envio?.arquivo_url && (
-                            <div className="mt-1.5 flex items-center gap-2">
+                            <div className="mt-1.5 flex flex-wrap items-center gap-1">
                               <a
                                 href={envio.arquivo_url}
                                 target="_blank"
@@ -1612,12 +1760,11 @@ export function ErpVendasHubView({
                               >
                                 <FileDown className="h-3 w-3 text-indigo-600 dark:text-indigo-400" />
                                 Baixar PDF
-                              </a>
-                              <CopiarCodigoBoleto pdfUrl={linkBoletoPdf(envio.arquivo_url, cota?.numero_grupo || v.grupo_codigo || "", cota?.numero_cota || v.cota_numero || "", cota?.cliente_nome || v.cliente_nome)} />
+                              </a><CopiarCodigoBoleto pdfUrl={linkBoletoPdf(envio.arquivo_url, cota?.numero_grupo || v.grupo_codigo || "", cota?.numero_cota || v.cota_numero || "", cota?.cliente_nome || v.cliente_nome)} />
                             </div>
                           )}
                           {envio?.qr_code_pix && (
-                            <div className="flex items-center gap-1.5 mt-1">
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5">
                               <button
                                 type="button"
                                 onClick={() => handleCopiarPix(envio.qr_code_pix!, `pix-${v.id}-${cota?.id || "sem-cota"}`)}
@@ -1645,7 +1792,8 @@ export function ErpVendasHubView({
                             </div>
                           )}
                         </td>
-                        <td className="p-3">
+                        <td role="cell" className="min-w-0 p-2 align-top">
+                          <RotuloBoleto>Consultor</RotuloBoleto>
                           <div className="font-bold text-slate-900 dark:text-white">
                             {v.consultor_nome || "Consultor Principal"}
                           </div>
@@ -1653,7 +1801,8 @@ export function ErpVendasHubView({
                             {obterInfoPerfilPrincipal(v, vinculosPerfis)}
                           </div>
                         </td>
-                        <td className="p-3 text-center">
+                        <td role="cell" className="min-w-0 p-2 align-top">
+                          <RotuloBoleto>Status do boleto</RotuloBoleto>
                           {statusBoleto === "enviado" ? (
                             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-[11px] font-black uppercase text-emerald-900 dark:bg-emerald-950/80 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-800">
                               <CheckCheck className="h-3.5 w-3.5 text-emerald-600" />
@@ -1671,7 +1820,8 @@ export function ErpVendasHubView({
                             </span>
                           )}
                         </td>
-                        <td className="p-3 font-mono text-[11px]">
+                        <td role="cell" className="min-w-0 p-2 align-top text-[11px]">
+                          <RotuloBoleto>Baixa</RotuloBoleto>
                           {envio?.baixado_em ? (
                             <div>
                               <div className="font-bold text-slate-800 dark:text-slate-200">
@@ -1685,7 +1835,8 @@ export function ErpVendasHubView({
                             <span className="text-slate-400">—</span>
                           )}
                         </td>
-                        <td className="p-3 font-mono text-[11px]">
+                        <td role="cell" className="min-w-0 p-2 align-top text-[11px]">
+                          <RotuloBoleto>Envio</RotuloBoleto>
                           {envio?.enviado_em ? (
                             <div>
                               <div className="font-bold text-emerald-700 dark:text-emerald-400">
@@ -1699,9 +1850,10 @@ export function ErpVendasHubView({
                             <span className="text-slate-400">—</span>
                           )}
                         </td>
-                        <td className="p-3">
+                        <td role="cell" className="min-w-0 p-2 align-top">
+                          <RotuloBoleto>Robô de boletos</RotuloBoleto>
                           {cota?.id && !String(cota.id).startsWith("venda-cota-") ? (
-                            <div className="flex min-w-[260px] flex-col gap-1.5">
+                            <div className="flex min-w-0 flex-col gap-1.5">
                               {(() => {
                                 const controle = controleCotas[cota.id] || { login: cota.robo_boleto_login || "", retirar: cota.retirar_boleto_automatico === true };
                                 return <>
@@ -1713,7 +1865,8 @@ export function ErpVendasHubView({
                                   handleControleBoleto(cota.id, login || "", controle.retirar);
                                 }}
                                 disabled={isPending}
-                                className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold"
+                                aria-label="Login do robô de boletos"
+                                className="w-full min-w-0 rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[11px] font-semibold dark:border-slate-700 dark:bg-slate-900"
                               >
                                 <option value="">Login não definido</option>
                                 <option value="GAUCHINHO_ERONI">1 · Gauchinho / Eroni</option>
@@ -1735,34 +1888,29 @@ export function ErpVendasHubView({
                                 Incluir boleto PDF
                                 <input type="file" accept="application/pdf" className="hidden" disabled={isPending} onChange={(e) => { const file = e.target.files?.[0]; if (file) handleAnexarBoleto(v.id, cota.id, file); e.currentTarget.value = ""; }} />
                               </label>
-                              {envio?.arquivo_url && (
-                                <div className="flex items-center gap-2 text-[11px] font-semibold text-blue-700">
-                                  <a href={envio.arquivo_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:underline">
-                                    <Eye className="h-3 w-3" /> Visualizar
-                                  </a>
-                                  <a href={linkBoletoPdf(envio.arquivo_url, cota?.numero_grupo || v.grupo_codigo || "", cota?.numero_cota || v.cota_numero || "", cota?.cliente_nome || v.cliente_nome)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 hover:underline">
-                                    <Download className="h-3 w-3" /> Baixar PDF
-                                  </a>
-                              <CopiarCodigoBoleto pdfUrl={linkBoletoPdf(envio.arquivo_url, cota?.numero_grupo || v.grupo_codigo || "", cota?.numero_cota || v.cota_numero || "", cota?.cliente_nome || v.cliente_nome)} />
-                                </div>
-                              )}
                                 </>;
                               })()}
                             </div>
                           ) : <span className="text-[11px] text-slate-400">Cota ainda não vinculada</span>}
                         </td>
-                        <td className="p-3 text-right">
-                          <div className="flex flex-col items-end gap-1.5 min-w-[200px]">
-                            <div className="flex items-center gap-1 w-full justify-end">
-                              {cota?.id && !envio?.arquivo_url && (
+                        <td role="cell" className="min-w-0 p-2 align-top">
+                          <RotuloBoleto>Ações</RotuloBoleto>
+                          <div className="flex min-w-0 flex-col gap-1.5">
+                            {cota?.id && competenciaBoletoAtual === mesCorrente && retornoBuscaBoleto[cota.id] && (
+                              <p role="status" className="mb-1 rounded-md bg-violet-50 px-2 py-1 text-xs font-semibold text-violet-900">
+                                {retornoBuscaBoleto[cota.id]}
+                              </p>
+                            )}
+                            <div className="flex flex-wrap items-center gap-1">
+                              {cota?.id && !cota.id.startsWith("venda-cota-") && !cancelada && !temArquivoBoleto && competenciaBoletoAtual === mesCorrente && (
                                 <button
                                   type="button"
-                                  onClick={() => buscarBoletoCota(cota)}
-                                  disabled={isPending || buscandoBoletoCotaId !== null}
-                                  title="Enfileirar o robô para buscar somente o boleto desta cota"
+                                  onClick={() => alvoBusca && buscarBoletos([alvoBusca])}
+                                  disabled={isPending || enfileirandoBoletos.length > 0 || emBusca || !alvoBusca}
+                                  title={alvoBusca ? "Buscar somente o boleto desta cota" : "Confira o número da cota, o login ativo e a autorização para retirada."}
                                   className="rounded-lg border border-violet-200 bg-violet-50 px-2.5 py-1 text-[11px] font-bold text-violet-800 hover:bg-violet-100 disabled:opacity-60"
                                 >
-                                  {buscandoBoletoCotaId === cota.id ? "Buscando…" : "Buscar boleto"}
+                                  {emBusca ? "Busca em andamento" : "Buscar boleto"}
                                 </button>
                               )}
                               {/* Botão Baixado */}
@@ -1812,13 +1960,8 @@ export function ErpVendasHubView({
                                 </a>
                               )}
                             </div>
-                            {cota?.id && retornoBuscaBoleto[cota.id] && (
-                              <p role="status" className="rounded-md bg-violet-50 px-2 py-1 text-xs font-semibold text-violet-900">
-                                {retornoBuscaBoleto[cota.id]}
-                              </p>
-                            )}
 
-                            <div className="flex items-center gap-2 text-[10px]">
+                            <div className="flex flex-wrap items-center gap-2 text-[10px]">
                               {/* Histórico Geral */}
                               <button
                                 type="button"
@@ -1850,7 +1993,6 @@ export function ErpVendasHubView({
                   })}
                 </tbody>
               </table>
-            </div>
           )}
         </section>
       )}

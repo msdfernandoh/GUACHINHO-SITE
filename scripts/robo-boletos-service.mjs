@@ -5,7 +5,7 @@
  * 2. Clique no icone dos dois bonequinhos (Consorciado / Atendimento) -> CONAT/frmConAtSrcConsorciado.aspx
  * 3. Itera sobre cotas ativas: preenche Grupo e Cota -> clica [Localizar]
  * 4. Na tela de Atendimento (CONAT/frmConAtCnsAtendimento.aspx) -> clica em "Emissao de Cobranca" no menu lateral
- * 5. Na tela de Boleto Avulso (CONCO/frmConCoRelBoletoAvulso.aspx) -> marca pendencia e clica [Emitir Cobranca]
+ * 5. Na tela de Boleto Avulso (CONCO/frmConCoRelBoletoAvulso.aspx) -> seleciona as pendências e clica [Emitir Cobranca]
  * 6. Captura PDF / HTML do boleto
  * 7. Extrai QR Code Pix Copia e Cola (texto) e Linha Digitavel
  * 8. Faz upload no Supabase Storage (bucket boletos-cotas)
@@ -95,6 +95,44 @@ export function normalizarNumeroPortal(valor, tamanho) {
   return numero ? numero.padStart(tamanho, '0') : ''
 }
 
+export async function selecionarPendenciasNoPortal(page, competencia, log = () => {}) {
+  const lerPendencias = () => page.locator('tr').evaluateAll(rows => rows.flatMap(row => {
+    const controle = row.querySelector('input[type="image"][id*="imgEmite_Boleto"], input[type="checkbox"]')
+    if (!controle || controle.closest('tr') !== row || row.querySelector('tr') || !controle.getClientRects().length) return []
+
+    const texto = [row.innerText, ...Array.from(row.querySelectorAll('input:not([type="checkbox"])'), input => input.value)].join(' ')
+    // A grade tem vencimento em cada linha. O checkbox geral fica fora dela.
+    if (controle.type === 'checkbox' && !/\b\d{2}\/\d{2}\/\d{4}\b/.test(texto)) return []
+    return [{ id: controle.id, tipo: controle.type, desabilitado: controle.matches(':disabled'), texto }]
+  }))
+
+  let pendencias = await lerPendencias()
+  if (pendencias.length === 0) {
+    const localizar = page.getByRole('button', { name: /^Localizar pendências$/i }).filter({ visible: true })
+    if (await localizar.isVisible() && await localizar.isEnabled()) {
+      await localizar.click({ timeout: 10_000 })
+      await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {})
+      pendencias = await lerPendencias()
+    }
+  }
+
+  const selecionaveis = pendencias.filter(pendencia => !pendencia.desabilitado)
+  if (selecionaveis.length > 1) {
+    log(`Selecionando todas as pendências no Newcon (${selecionaveis.length} linhas selecionáveis)...`)
+    const selecionarTodas = page.getByRole('checkbox', { name: /^Selecionar Tod[ao]s$/i }).filter({ visible: true })
+    await selecionarTodas.check({ timeout: 10_000 })
+    return true
+  }
+
+  const pendencia = selecionarPendenciaBoleto(selecionaveis, competencia)
+  if (!pendencia) return false
+
+  const seletor = page.locator(`[id=${JSON.stringify(pendencia.id)}]`)
+  if (pendencia.tipo === 'image') await seletor.click()
+  else await seletor.check()
+  return true
+}
+
 /**
  * Funcao principal de execucao do Robo de Boletos
  */
@@ -111,7 +149,11 @@ export async function executarRoboBoletos({
 
   const competencia = competenciaBoletos()
   const competenciaAtual = competencia.brasileira
-  const listaCotas = await carregarCotasBoletos(admin, config)
+  const competenciaEsperada = config.configuracao_tarefas?.competencia_boleto_esperada
+  if (competenciaEsperada && competenciaEsperada !== competencia.iso) {
+    throw new Error('A competência da busca mudou enquanto o pedido estava na fila.')
+  }
+  const listaCotas = await carregarCotasBoletos(admin, config, competencia)
   log(`Competência de processamento: ${competenciaAtual}`)
   if (config.modo === 'DRY_RUN') {
     log('DRY_RUN: carteira consultada; emissão e armazenamento não executados.')
@@ -243,24 +285,12 @@ export async function executarRoboBoletos({
       log(`Tela de Emissão de Boleto Avulso carregada: ${page.url()}`)
       await page.screenshot({ path: path.join(screenshotsDir, `racon-boletos-03-pendencias-${item.numero_grupo}-${item.numero_cota}.png`) }).catch(() => {})
 
-      // 6. Na tela de Boleto Avulso: seleciona a cobrança pendente
-      log('Selecionando pendência de cobrança...')
-      // Não selecionar diferenças negativas nem reunir parcelas de meses distintos.
-      const pendencias = await page.locator('tr').evaluateAll(rows => rows.flatMap(row => {
-        const checkbox = row.querySelector('input[type="image"][id*="imgEmite_Boleto"], input[type="checkbox"]')
-        if (checkbox?.closest('tr') !== row) return []
-        if (!checkbox) return []
-        return [{ id: checkbox.id, desabilitado: checkbox.disabled, texto: [row.innerText, ...Array.from(row.querySelectorAll('input:not([type="checkbox"])')).map(el => el.value)].join(" ") }]
-      }))
-      const pendencia = selecionarPendenciaBoleto(pendencias, competencia.iso)
-      if (!pendencia) {
+      // 6. Na tela de Boleto Avulso: seleciona as pendências da cobrança
+      if (!await selecionarPendenciasNoPortal(page, competencia.iso, log)) {
         log(`Nenhuma cobrança pendente encontrada para a cota ${item.numero_grupo}/${item.numero_cota}.`)
         semCobranca++
         continue
       }
-      const seletorPendencia = page.locator(`[id="${pendencia.id}"]`)
-      if (await seletorPendencia.getAttribute("type") === "image") await seletorPendencia.click()
-      else await seletorPendencia.check()
       await page.waitForLoadState("domcontentloaded").catch(() => {})
       await page.waitForTimeout(1000)
 

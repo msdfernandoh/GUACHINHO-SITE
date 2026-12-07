@@ -1,5 +1,26 @@
 # ARQUITETURA MASTER SAAS MULTIEMPRESA — GAUCHINHO SITE
 
+### Busca de boletos pendentes e tabela responsiva (07/12/2026)
+
+O Controle de Boletos abre na competência corrente de Cuiabá. A busca em
+lote respeita os filtros da aba, usa o robô de cada login e encaminha
+somente cotas autorizadas sem PDF. A fila mantém as execuções ativas e
+informa o andamento e o resultado por cota. O worker confere de novo a
+competência e a existência do PDF. Cotas canceladas ficam ocultas por
+padrão e as contempladas têm etiqueta própria. As linhas preservam os
+oito campos e se reorganizam conforme a largura da área disponível.
+Relatório em
+`docs/relatorios-fases/BOLETOS-PENDENTES-FILA-E-LAYOUT-2026-12-07.md`.
+
+### Cobrança de múltiplas pendências no robô de boletos (07/12/2026)
+
+Na tela de Boleto Avulso do Newcon, o robô usa **Selecionar Todas** antes de
+emitir a cobrança quando a cota tem mais de uma pendência selecionável.
+Quando há uma única pendência selecionável, aplica a regra da parcela da
+competência. Validação local em navegador com uma tela simulada do grupo
+5588, cota 2528. Relatório em
+`docs/relatorios-fases/BOLETOS-SELECAO-TODAS-PENDENCIAS-2026-12-07.md`.
+
 ### WhatsApp: vínculo com a instância selecionada (29/11/2026)
 
 A troca de instância fecha a janela anterior. Cada tentativa usa sua própria

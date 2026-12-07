@@ -5,6 +5,8 @@ import { isMaster } from '@/lib/auth/permissions'
 import { isPlatformSuperadmin } from '@/lib/auth/is-superadmin'
 import { obterRoboConfigPorId } from '@/lib/automacoes/robos/roboConfigService'
 import { inicioDiaCuiaba } from '@/lib/automacoes/robos/roboSchedule.mjs';
+import { mesAtualEmCuiaba } from '@/lib/erp/minhas-comissoes-vendas'
+import { getCurrentTenantContext } from '@/lib/tenant/context'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -81,14 +83,31 @@ export async function POST(
       ? body.cotasAlvoIds.filter((valor: unknown): valor is string => typeof valor === 'string' && /^[0-9a-f-]{36}$/i.test(valor)).slice(0, 500)
       : undefined
     const modoExecucaoLances = body?.modoExecucaoLances === 'TODOS' ? 'TODOS' : 'SEM_VENCIDOS'
+    const buscaDeBoletos = body?.competenciaBoleto !== undefined
+    if (buscaDeBoletos) {
+      const { empresaAtiva } = await getCurrentTenantContext()
+      const empresaDadosId = config.configuracao_tarefas?.empresa_dados_id || config.empresa_id
+      if (!empresaAtiva || empresaDadosId !== empresaAtiva.id || !config.ativo ||
+        config.configuracao_tarefas?.tipo_rotina !== 'FRANQUIA_DOWNLOAD_BOLETOS') {
+        return NextResponse.json({ error: 'Robô de boletos indisponível para esta empresa.' }, { status: 404 })
+      }
+      if (!cotasAlvoIds?.length || body.cotasAlvoIds.length !== cotasAlvoIds.length || dryRun) {
+        return NextResponse.json({ error: 'Informe de 1 a 500 cotas para um robô de boletos em modo de execução.' }, { status: 400 })
+      }
+      if (body.competenciaBoleto !== mesAtualEmCuiaba()) {
+        return NextResponse.json({ error: 'A busca no Newcon está disponível na competência atual.' }, { status: 409 })
+      }
+    }
+    const forcarReexecucao = !buscaDeBoletos && Boolean(body?.forcarReexecucao)
 
     // Verifica se já há execução em processamento e limpa execuções órfãs/expiradas
-    const { data: emAndamentoLista } = await admin
+    const { data: emAndamentoLista, error: erroAndamento } = await admin
       .from('robo_execucoes')
       .select('*')
       .eq('robo_config_id', id)
       .in('status', ['PENDENTE', 'PROCESSANDO'])
       .order('iniciado_em', { ascending: false })
+    if (erroAndamento) throw new Error('Não foi possível consultar a fila do robô.')
 
     const agoraMs = Date.now()
     const ativasValidas = []
@@ -96,9 +115,10 @@ export async function POST(
       const refIso = item.status === 'PROCESSANDO' ? (item.heartbeat_em || item.iniciado_em) : item.iniciado_em
       const refMs = Date.parse(refIso || '')
       const limiteMs = item.status === 'PROCESSANDO' ? 5 * 60_000 : 15 * 60_000
-      const expirou = !Number.isFinite(refMs) || agoraMs - refMs > limiteMs
+      const aguardaNaFila = item.status === 'PENDENTE' && (buscaDeBoletos || item.detalhes?.parametros?.competencia_boleto_esperada)
+      const expirou = !aguardaNaFila && (!Number.isFinite(refMs) || agoraMs - refMs > limiteMs)
 
-      if (expirou || body?.forcarReexecucao) {
+      if (expirou || forcarReexecucao) {
         const msg = expirou
           ? 'Execução órfã encerrada automaticamente por inatividade de heartbeat.'
           : 'Execução anterior substituída por solicitação de reexecução forçada.'
@@ -116,17 +136,25 @@ export async function POST(
             },
           })
           .eq('id', item.id)
+          .eq('status', item.status)
       } else {
         ativasValidas.push(item)
       }
     }
 
-    if (ativasValidas.length > 0) {
+    const execucaoExistente = buscaDeBoletos
+      ? ativasValidas.find((item) =>
+        item.detalhes?.parametros?.competencia_boleto_esperada === body.competenciaBoleto &&
+        Array.isArray(item.detalhes?.cotas_alvo_ids) &&
+        cotasAlvoIds?.every((cotaId: string) => item.detalhes.cotas_alvo_ids.includes(cotaId))
+      )
+      : ativasValidas[0]
+    if (execucaoExistente) {
       return NextResponse.json(
         {
           ok: true,
           modo: 'FILA_TERMINAL',
-          execucao: ativasValidas[0],
+          execucao: execucaoExistente,
           mensagem: 'Já existe uma execução ativa pelo Runner. Acompanhando execução existente...',
         },
         { status: 202 }
@@ -134,7 +162,7 @@ export async function POST(
     }
 
     // Proteção contra duplicação no mesmo dia
-    if (!dryRun && !body?.forcarReexecucao) {
+    if (!dryRun && !forcarReexecucao && !buscaDeBoletos) {
       const inicioDiaIso = inicioDiaCuiaba()
       const { data: jaExecutados } = await admin
         .from('robo_execucoes')
@@ -171,9 +199,11 @@ export async function POST(
         origem: 'UI_MANUAL',
         parametros: {
           dryRun,
-          forcarReexecucao: Boolean(body?.forcarReexecucao),
+          forcarReexecucao,
           modo_execucao_lances: modoExecucaoLances,
-          ...(body?.parametros || {}),
+          ...(buscaDeBoletos
+            ? { competencia_boleto_esperada: body.competenciaBoleto, reprocessar_boletos_existentes: false }
+            : (body?.parametros || {})),
         },
         ...(cotasAlvoIds ? { cotas_alvo_ids: cotasAlvoIds } : {}),
         logs: [{ ts: new Date().toISOString(), msg: 'Solicitação registrada na fila de automação pelo usuário' }],

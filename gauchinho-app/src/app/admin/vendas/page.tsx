@@ -49,7 +49,7 @@ export default async function AdminVendasPage() {
       .from("vendas")
       .select(`
         *,
-        cliente:clientes(nome,cpf_cnpj,email,telefone,retirar_boleto_automatico),
+        cliente:clientes(nome,cpf_cnpj,email,telefone,retirar_boleto_automatico,nao_executar_boleto_automatico),
         grupo:grupos_consorcio(codigo_grupo,modalidade:administradora_modalidades_comissao(codigo,nome)),
         cotas_definitivas(id,numero_cota,status),
         participante:participantes_comerciais!vendas_participante_comercial_id_fkey(id,nome,nome_exibicao)
@@ -157,6 +157,7 @@ export default async function AdminVendasPage() {
       cliente_email: cliente?.email || v.cliente_email || null,
        cliente_telefone: cliente?.telefone || v.cliente_telefone || null,
        retirar_boleto_automatico: cliente?.retirar_boleto_automatico === true,
+       nao_executar_boleto_automatico: cliente?.nao_executar_boleto_automatico === true,
       valor_credito: Number(v.valor_credito),
       prazo: Number(v.prazo),
       parcela: Number(v.parcela),

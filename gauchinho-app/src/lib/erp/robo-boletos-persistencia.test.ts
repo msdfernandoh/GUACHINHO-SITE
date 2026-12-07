@@ -80,7 +80,8 @@ describe("boletos por cota e competência", () => {
         })), error: falhar ? { message: "schema indisponível" } : null,
       }).then(resolve),
     };
-    const admin = { from: () => q };
+    const vazia = { select: () => vazia, eq: () => vazia, in: () => vazia, or: () => vazia, order: () => vazia, range: async () => ({ data: [], error: null }) };
+    const admin = { from: (tabela: string) => tabela === "cotas_definitivas" ? q : vazia };
     expect(await carregarCotasBoletos(admin, { empresa_id: "a", administradora_id: "racon" })).toHaveLength(501);
     expect(ranges).toEqual([0, 500]);
     expect(filtros).toContainEqual(["empresa_id", "a"]);
@@ -105,9 +106,34 @@ describe("boletos por cota e competência", () => {
         error: null,
       }).then(resolve),
     };
-    const resultado = await carregarCotasBoletos({ from: () => q }, { empresa_id: "a" });
+    const vazia = { select: () => vazia, eq: () => vazia, in: () => vazia, or: () => vazia, order: () => vazia, range: async () => ({ data: [], error: null }) };
+    const resultado = await carregarCotasBoletos({ from: (tabela: string) => tabela === "cotas_definitivas" ? q : vazia }, { empresa_id: "a" });
     expect(resultado).toHaveLength(1);
     expect(resultado[0].cota_definitiva_id).toBe("cota-liberada");
+  });
+  it("processa só os alvos ainda sem PDF, inclusive quando o PDF anterior tem somente URL", async () => {
+    const ids = ["sem-pdf", "com-url", "com-path"];
+    const consultas: Array<[string, string, unknown]> = [];
+    const registros = {
+      vendas_boletos_envios: [{ cota_id: "com-url", arquivo_url: "https://example.test/boleto.pdf" }, { cota_id: "sem-pdf" }],
+      cotas_boletos: [{ cota_definitiva_id: "com-path", arquivo_storage_path: "boleto.pdf" }],
+      cotas_definitivas: ids.map((id) => ({
+        id, venda_id: "v", empresa_id: "a", numero_grupo: "5588", numero_cota: "2528",
+        venda: { cliente: { retirar_boleto_automatico: true } },
+      })),
+    };
+    const admin = { from: (tabela: keyof typeof registros) => {
+      const q = {
+        select: () => q, eq: () => q, neq: () => q, not: () => q, or: () => q, order: () => q, range: () => q,
+        in: (coluna: string, valores: unknown) => { consultas.push([tabela, coluna, valores]); return q; },
+        then: (resolve: (value: unknown) => void) => Promise.resolve({ data: registros[tabela], error: null }).then(resolve),
+      };
+      return q;
+    } };
+    const resultado = await carregarCotasBoletos(admin, { empresa_id: "a", configuracao_tarefas: { cotas_alvo_ids: ids } }, competencia);
+    expect(resultado.map((cota: { cota_definitiva_id: string }) => cota.cota_definitiva_id)).toEqual(["sem-pdf"]);
+    expect(consultas).toContainEqual(["cotas_definitivas", "id", ids]);
+    expect(consultas).toContainEqual(["cotas_boletos", "competencia", [competencia.iso, competencia.brasileira]]);
   });
   it("salva duas cotas da mesma venda separadamente e reexecução não duplica", async () => {
     const b = banco();
