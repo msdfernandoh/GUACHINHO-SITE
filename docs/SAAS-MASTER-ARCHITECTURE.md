@@ -5168,3 +5168,7 @@ O ERP exibe as validações de salvar a estratégia e solicitar oferta. A listag
 ### Sugestão opcional de teto no lance livre
 
 O cálculo usa o avanço do grupo e os lances livres uniformes da última assembleia verificada. A sugestão só é aplicada mediante seleção no formulário. Veja o [relatório do teto opcional](relatorios-fases/LANCES-TETO-OPCIONAL-2026-12-04.md).
+
+### Embutido por modalidade de lance fixo
+
+O executor considera o limite cadastrado para o percentual do fixo. Veja o [ajuste do grupo 1513](relatorios-fases/LANCE-FIXO-1513-EMBUTIDO-2026-12-07.md).

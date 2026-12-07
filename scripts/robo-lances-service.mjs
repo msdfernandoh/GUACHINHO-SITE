@@ -70,6 +70,18 @@ function parseValorMonetario(valor) {
   return Number.isFinite(numero) && numero > 0 ? numero : null
 }
 
+export function limiteEmbutidoFixo(modalidades, percentualFixo, limiteGrupo) {
+  const limites = new Set()
+  for (const modalidade of modalidades || []) {
+    if (modalidade.ativo !== true || modalidade.percentual_lance_embutido == null) continue
+    const percentual = modalidade.nome?.match(/\bfixo\s*[-:]?\s*(\d+(?:[.,]\d+)?)\s*%/i)?.[1]
+    if (percentual && Math.abs(Number(percentual.replace(',', '.')) - Number(percentualFixo)) <= 0.0001) {
+      limites.add(normalizarPercentualEmbutido(modalidade.percentual_lance_embutido, limiteGrupo))
+    }
+  }
+  return limites.size ? Math.min(...limites) : limiteGrupo
+}
+
 export function calcularEmbutidoValido(percentualOferta, percentualGrupo) {
   const ofertaPct = Number(percentualOferta)
   const embutidoPct = normalizarPercentualEmbutido(percentualGrupo)
@@ -283,7 +295,7 @@ export async function executarRoboLances({
       status,
       grupo_id,
       venda:vendas(id, cliente_id, cliente_nome, cliente_cpf_cnpj, cliente_telefone, cliente:clientes(id, nao_executar_lance_automatico)),
-      grupo:grupos_consorcio(codigo_grupo, percentual_lance_embutido, permite_lance_embutido)
+      grupo:grupos_consorcio(codigo_grupo, percentual_lance_embutido, permite_lance_embutido, modalidades:grupos_modalidades_lance(nome, ativo, percentual_lance_embutido))
     `)
     .eq('empresa_id', targetEmpresaId)
     .neq('status', 'cancelada')
@@ -438,6 +450,7 @@ export async function executarRoboLances({
         snapshot_cota: c.snapshot_cota,
         parcela: c.parcela,
         grupo_embutido_pct: c.grupo?.percentual_lance_embutido || 25,
+          modalidades_lance: c.grupo?.modalidades,
         estrategia: estrategiasMap.get(c.id) || null,
         ofertas_registradas: (ofertasJaRegistradas || []).filter(o => o.cota_definitiva_id === c.id),
       }))
@@ -521,7 +534,7 @@ export async function executarRoboLances({
             status,
             grupo_id,
             venda:vendas(id, cliente_nome, cliente_cpf_cnpj, cliente_telefone),
-            grupo:grupos_consorcio(codigo_grupo, percentual_lance_embutido, permite_lance_embutido)
+            grupo:grupos_consorcio(codigo_grupo, percentual_lance_embutido, permite_lance_embutido, modalidades:grupos_modalidades_lance(nome, ativo, percentual_lance_embutido))
           `)
           .eq('numero_grupo', numGrupoNorm)
           .or(`numero_cota.eq.${cotaAlvo},numero_cota.eq.${cotaPad}`)
@@ -542,6 +555,7 @@ export async function executarRoboLances({
             valor_credito: cotaEncontrada.valor_credito || 331415.26,
             parcela: cotaEncontrada.parcela || 1657.07,
             grupo_embutido_pct: cotaEncontrada.grupo?.percentual_lance_embutido || 25,
+            modalidades_lance: cotaEncontrada.grupo?.modalidades,
           })
         } else {
           log(`Cota ${filtroGrupo}/${cotaAlvo} não localizada no banco. Adicionando para processamento avulso...`)
@@ -913,12 +927,14 @@ export async function executarRoboLances({
       const embutidoLivreConfigurado = estrategiaCota?.lance_livre_embutido_percentual == null
         ? embutidoMaximoPct
         : Math.min(normalizarPercentualEmbutido(estrategiaCota.lance_livre_embutido_percentual), embutidoMaximoPct)
+      const limiteFixo = limiteEmbutidoFixo(item.modalidades_lance, dadosTelaLance.lanceFixoPct, embutidoMaximoPct)
+      const limiteSegundoFixo = limiteEmbutidoFixo(item.modalidades_lance, dadosTelaLance.segundoLanceFixoPct, embutidoMaximoPct)
       const embutidoFixoConfigurado = estrategiaCota?.lance_fixo_embutido_percentual == null
-        ? Math.min(Number(dadosTelaLance.lanceFixoPct || 0), embutidoMaximoPct)
-        : Math.min(normalizarPercentualEmbutido(estrategiaCota.lance_fixo_embutido_percentual), embutidoMaximoPct)
+        ? Math.min(Number(dadosTelaLance.lanceFixoPct || 0), limiteFixo)
+        : Math.min(normalizarPercentualEmbutido(estrategiaCota.lance_fixo_embutido_percentual), limiteFixo)
       const embutidoSegundoFixoConfigurado = estrategiaCota?.segundo_lance_fixo_embutido_percentual == null
-        ? Math.min(Number(dadosTelaLance.segundoLanceFixoPct || 0), embutidoMaximoPct)
-        : Math.min(normalizarPercentualEmbutido(estrategiaCota.segundo_lance_fixo_embutido_percentual), embutidoMaximoPct)
+        ? Math.min(Number(dadosTelaLance.segundoLanceFixoPct || 0), limiteSegundoFixo)
+        : Math.min(normalizarPercentualEmbutido(estrategiaCota.segundo_lance_fixo_embutido_percentual), limiteSegundoFixo)
       const embutidoFixoPct = calcularEmbutidoValido(dadosTelaLance.lanceFixoPct || 0, embutidoFixoConfigurado)
       const embutidoSegundoFixoPct = calcularEmbutidoValido(dadosTelaLance.segundoLanceFixoPct || 0, embutidoSegundoFixoConfigurado)
 
