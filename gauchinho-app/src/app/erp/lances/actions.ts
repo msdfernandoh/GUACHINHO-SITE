@@ -9,6 +9,7 @@ import { carregarResultados } from "@/lib/erp/assembleias-resumo";
 import { indicadoresContemplacoes, normalizarCotaContemplacao, type ResultadoAssembleia } from "@/lib/erp/contemplacoes";
 import { valorCreditoPorCota } from "@/lib/erp/valor-credito-cota";
 import { registrarStatusOperacionalCota } from "@/lib/erp/status-operacional-cota";
+import { ocultarCopiasLegadasSemLance } from "@/lib/erp/cotas-legadas-lances";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireErpRouteAccess } from "@/lib/erp/erp-acesso-server";
@@ -207,7 +208,7 @@ export async function fetchCotasComLancesOperacional(filters?: {
     // 2. Buscar cotas_definitivas do tenant
     let cotasQuery = supabase
       .from("cotas_definitivas")
-      .select("id, empresa_id, numero_grupo, numero_cota, valor_credito, snapshot_cota, prazo, parcela, status, contemplada, data_contemplacao, tipo_contemplacao, participante_comercial_id, venda_id, administradora_id, grupo_id, created_at")
+      .select("id, empresa_id, numero_grupo, numero_cota, valor_credito, snapshot_cota, prazo, parcela, status, contemplada, data_contemplacao, tipo_contemplacao, participante_comercial_id, venda_id, administradora_id, grupo_id, created_at, origem_registro")
       .eq("empresa_id", empresaAtiva.id)
       .order("created_at", { ascending: false });
 
@@ -347,7 +348,16 @@ export async function fetchCotasComLancesOperacional(filters?: {
     const hoje = new Date();
     hoje.setHours(0, 0, 0, 0);
 
-    let allRows: CotaLanceOperacionalDTO[] = cotasData.map((c) => {
+    const cotasExibidas = ocultarCopiasLegadasSemLance(cotasData, cota => {
+      const snapshot = cota.snapshot_cota as Record<string, unknown> | null;
+      return {
+        empresa: cota.empresa_id, administradora: cota.administradora_id, grupo: cota.grupo_id,
+        cliente: vendasMap.get(cota.venda_id)?.cliente_id ?? null, numero: cota.numero_cota,
+        origem: cota.origem_registro, contrato: snapshot?.contrato_newcon, versao: snapshot?.versao,
+      };
+    }, cota => cota.status !== "ativa" || cota.contemplada || estMap.has(cota.id) ||
+      histByCota.has(cota.id) || (ofertasRes.data ?? []).some(oferta => oferta.cota_definitiva_id === cota.id));
+    let allRows: CotaLanceOperacionalDTO[] = cotasExibidas.map((c) => {
       const venda = c.venda_id ? vendasMap.get(c.venda_id) : null;
       const admin = c.administradora_id ? adminsMap.get(c.administradora_id) : null;
       const grupo = c.grupo_id ? gruposMap.get(c.grupo_id) : null;

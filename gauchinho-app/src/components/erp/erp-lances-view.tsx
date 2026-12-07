@@ -41,6 +41,7 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
   const router = useRouter();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [statusUpdating, setStatusUpdating] = useState<string | null>(null);
+  const [erroStatusCota, setErroStatusCota] = useState<{ id: string; mensagem: string } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [solicitacaoStatus, setSolicitacaoStatus] = useState<string | null>(null);
   const [cotaParaDesmarcar, setCotaParaDesmarcar] = useState<CotaLanceOperacionalDTO | null>(null);
@@ -119,14 +120,17 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
     if (!window.confirm(`Marcar a cota ${cota.numeroGrupo}/${cota.numeroCota} como ${descricao}? O lance será inativado.`)) return;
 
     setStatusUpdating(cota.id);
-    setActionError(null);
+    setErroStatusCota(null);
     startTransition(async () => {
       try {
         await alterarStatusCotaLanceAction(cota.id, status);
         if (selectedCota?.id === cota.id) setSelectedCota(null);
         router.refresh();
       } catch (error) {
-        setActionError(error instanceof Error ? error.message : "Não foi possível atualizar o status da cota.");
+        setErroStatusCota({
+          id: cota.id,
+          mensagem: error instanceof Error ? error.message : "Não foi possível atualizar o status da cota.",
+        });
       } finally {
         setStatusUpdating(null);
       }
@@ -559,6 +563,11 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
                                 <Ban className="h-3 w-3" /> Cancelada
                               </button>
                             </>
+                          )}
+                          {erroStatusCota?.id === cota.id && (
+                            <p role="alert" className="max-w-56 text-xs font-semibold text-rose-700 dark:text-rose-300">
+                              {erroStatusCota.mensagem}
+                            </p>
                           )}
                         </div>
                       </td>

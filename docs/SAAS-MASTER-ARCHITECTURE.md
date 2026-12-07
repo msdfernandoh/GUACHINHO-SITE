@@ -1,5 +1,13 @@
 # ARQUITETURA MASTER SAAS MULTIEMPRESA — GAUCHINHO SITE
 
+### Fichas duplicadas e marcação em Lances e Estratégias (07/12/2026)
+
+Lances exibe a ficha sincronizada quando uma cópia da importação legada,
+ativa e sem histórico de lance, corresponde à mesma cota, cliente,
+grupo e administradora. A marcação usa a data e modalidade do resultado
+oficial da versão da cota. A linha exibe erros de gravação. Relatório em
+`docs/relatorios-fases/LANCES-CONTEMPLACAO-FICHAS-LEGADAS-2026-12-07.md`.
+
 ### Cotas sorteadas no Extrato de Clientes (07/12/2026)
 
 O extrato usa o carregador de resultados verificados de Assembleias e Pedras
