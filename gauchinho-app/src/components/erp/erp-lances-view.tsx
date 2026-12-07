@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { chaveGrupoFiltro, listarGruposFiltro } from "@/lib/erp/vendas-filtro-grupos";
 import { obterHojeCuiaba } from "@/lib/erp/conta-corrente-periodos";
 import { CheckCircle2, AlertTriangle, Search, FileText, X, History, Loader2, Info, Ban, Trophy, Download, ChevronLeft, ChevronRight } from "lucide-react";
 import {
@@ -30,6 +31,7 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
   const [busca, setBusca] = useState("");
   const [filtroAdministradora, setFiltroAdministradora] = useState("");
   const [filtroConsultor, setFiltroConsultor] = useState("");
+  const [filtroGrupo, setFiltroGrupo] = useState("");
   const [filtroSituacao, setFiltroSituacao] = useState("");
   const [filtroStatusCota, setFiltroStatusCota] = useState("");
   const [somenteAlteradasHoje, setSomenteAlteradasHoje] = useState(false);
@@ -65,6 +67,11 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
     new Map(rows.map((r) => [r.consultor.id ?? "sem-consultor", r.consultor])).values(),
   ).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
 
+  const grupos = listarGruposFiltro(rows.map((cota) => ({
+    grupo_id: cota.grupo.id,
+    codigo: cota.grupo.codigoGrupo === "—" ? cota.numeroGrupo : cota.grupo.codigoGrupo,
+  })));
+
   // Filtragem em memória
   const formatarDia = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Cuiaba", year: "numeric", month: "2-digit", day: "2-digit" });
   const formatarAlteracao = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Cuiaba", dateStyle: "short", timeStyle: "short" });
@@ -73,6 +80,7 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
     if (somenteAlteradasHoje && (!r.ultimaAlteracaoEstrategia ||
       formatarDia.format(new Date(r.ultimaAlteracaoEstrategia.em)) !== hoje)) return false;
     if (filtroAdministradora && r.administradora.nome !== filtroAdministradora) return false;
+    if (filtroGrupo && chaveGrupoFiltro(r.grupo.id, r.grupo.codigoGrupo === "—" ? r.numeroGrupo : r.grupo.codigoGrupo) !== filtroGrupo) return false;
     if (filtroConsultor && (r.consultor.id ?? "sem-consultor") !== filtroConsultor) return false;
     if (filtroSituacao && r.situacaoOperacional !== filtroSituacao) return false;
     if (filtroStatusCota && r.statusCota !== filtroStatusCota) return false;
@@ -240,6 +248,16 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
               {adm}
             </option>
           ))}
+        </select>
+
+        <select
+          value={filtroGrupo}
+          onChange={(event) => setFiltroGrupo(event.target.value)}
+          aria-label="Filtrar por grupo"
+          className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+        >
+          <option value="">Todos os grupos</option>
+          {grupos.map((grupo) => <option key={grupo.id} value={grupo.id}>{grupo.nome}</option>)}
         </select>
 
         <select

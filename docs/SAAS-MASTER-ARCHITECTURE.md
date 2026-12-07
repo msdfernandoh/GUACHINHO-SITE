@@ -5172,3 +5172,7 @@ O cálculo usa o avanço do grupo e os lances livres uniformes da última assemb
 ### Embutido por modalidade de lance fixo
 
 O executor considera o limite cadastrado para o percentual do fixo. Veja o [ajuste do grupo 1513](relatorios-fases/LANCE-FIXO-1513-EMBUTIDO-2026-12-07.md).
+
+### Filtro por grupo em Lances e Estratégias
+
+O seletor usa os grupos das cotas que o usuário pode ver e pode ser combinado com os demais filtros. Veja o [relatório do filtro](relatorios-fases/LANCES-FILTRO-POR-GRUPO-2026-12-07.md).
