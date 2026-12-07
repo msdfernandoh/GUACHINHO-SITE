@@ -744,6 +744,9 @@ export function ErpVendasHubView({
     const alvo = prepararBuscaBoleto(op);
     return alvo && !cotasEmBusca.has(alvo.cotaId) ? [alvo] : [];
   });
+  const boletosBloqueados = operacoesBoletosFiltradas.filter(
+    ({ venda, cancelada, temArquivoBoleto }) => !cancelada && !temArquivoBoleto && venda.nao_executar_boleto_automatico
+  ).length;
 
   async function baixarTodosBoletosFiltrados() {
     if (boletosFiltradosComArquivo.length === 0) { setModalErro("Nenhum boleto com PDF foi encontrado para os filtros aplicados."); return; }
@@ -1665,6 +1668,11 @@ export function ErpVendasHubView({
               ? "Busca os boletos sem PDF nos filtros atuais, usando o login definido nas cotas autorizadas."
               : "Selecione a competência atual para buscar boletos no Newcon."}
           </p>
+          {competenciaBoletoAtual === mesCorrente && boletosBloqueados > 0 && (
+            <p className="text-xs font-semibold text-amber-800 dark:text-amber-200">
+              {boletosBloqueados} {boletosBloqueados === 1 ? "cota sem PDF está bloqueada" : "cotas sem PDF estão bloqueadas"} pelo cadastro do cliente.
+            </p>
+          )}
           {(resumoBuscaBoletos || cotasEmBusca.size > 0) && (
             <div role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md bg-violet-50 px-3 py-2 text-xs text-violet-900 dark:bg-violet-950/60 dark:text-violet-200">
               <span>{resumoBuscaBoletos}</span>
@@ -1880,10 +1888,15 @@ export function ErpVendasHubView({
                                   handleControleBoleto(cota.id, controle.login || "", retirar);
                                 }}
                                 disabled={isPending || !controle.login}
-                                className={`rounded-lg px-2 py-1 text-[11px] font-bold ${cota.retirar_boleto_automatico ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-700"}`}
+                                className={`rounded-lg px-2 py-1 text-[11px] font-bold ${controle.retirar && !v.nao_executar_boleto_automatico ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-700"}`}
                               >
                                 {controle.retirar ? "✓ Sim, retirar boleto" : "Marcar: Sim, retirar boleto"}
                               </button>
+                              {v.nao_executar_boleto_automatico && (
+                                <p className="rounded-md bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+                                  Robô bloqueado no cadastro do cliente
+                                </p>
+                              )}
                               <label className="cursor-pointer rounded-lg border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-bold text-blue-800 hover:bg-blue-100">
                                 Incluir boleto PDF
                                 <input type="file" accept="application/pdf" className="hidden" disabled={isPending} onChange={(e) => { const file = e.target.files?.[0]; if (file) handleAnexarBoleto(v.id, cota.id, file); e.currentTarget.value = ""; }} />
@@ -1907,7 +1920,8 @@ export function ErpVendasHubView({
                                   type="button"
                                   onClick={() => alvoBusca && buscarBoletos([alvoBusca])}
                                   disabled={isPending || enfileirandoBoletos.length > 0 || emBusca || !alvoBusca}
-                                  title={alvoBusca ? "Buscar somente o boleto desta cota" : "Confira o número da cota, o login ativo e a autorização para retirada."}
+                                  title={v.nao_executar_boleto_automatico ? "O cadastro do cliente bloqueia a busca automática." :
+                                    alvoBusca ? "Buscar somente o boleto desta cota" : "Confira o número da cota, o login ativo e a autorização para retirada."}
                                   className="rounded-lg border border-violet-200 bg-violet-50 px-2.5 py-1 text-[11px] font-bold text-violet-800 hover:bg-violet-100 disabled:opacity-60"
                                 >
                                   {emBusca ? "Busca em andamento" : "Buscar boleto"}

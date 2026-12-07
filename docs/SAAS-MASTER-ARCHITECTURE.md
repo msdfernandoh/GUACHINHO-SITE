@@ -1,5 +1,12 @@
 # ARQUITETURA MASTER SAAS MULTIEMPRESA — GAUCHINHO SITE
 
+### Visibilidade do bloqueio de boletos por cliente (07/12/2026)
+
+O Controle de Boletos identifica cotas sem PDF que ficaram fora da busca por
+bloqueio no cadastro do cliente. A linha exibe o bloqueio mesmo quando a retirada
+está autorizada, pois o worker aplica as duas condições. Relatório em
+`docs/relatorios-fases/BOLETOS-BLOQUEIO-CLIENTE-2026-12-07.md`.
+
 ### Busca de boletos pendentes e tabela responsiva (07/12/2026)
 
 O Controle de Boletos abre na competência corrente de Cuiabá. A busca em
