@@ -66,3 +66,28 @@ it("usa a pedra registrada para distância e percentual e não substitui pedra a
     { data: "2026-09-10", pedra: null, distancia: null, percentual: null },
   ]);
 });
+
+it("consolida as datas de sorteio do grupo 1453 na data oficial da assembleia", () => {
+  const dados = sorteiosExtrato("0707", [
+    { data: "2026-08-13", numero: 15 }, { data: "2026-09-14", numero: 16 },
+    { data: "2026-10-15", numero: 17 }, { data: "2026-11-12", numero: 18 },
+  ], [
+    { data: "2026-09-12", pedra: 1028 }, { data: "2026-10-14", pedra: 637 },
+    { data: "2026-11-11", pedra: 2376 },
+  ], 3000);
+  expect(dados.map(({ data, pedra }) => [data, pedra])).toEqual([
+    ["2026-11-12", 2376], ["2026-10-15", 637], ["2026-09-14", 1028], ["2026-08-13", null],
+  ]);
+});
+
+it("prioriza número da assembleia e preserva datas que não podem ser conciliadas", () => {
+  const dados = sorteiosExtrato("0707", [
+    { data: "2026-08-02", numero: 15 },
+    { data: "2026-09-14", numero: 16 }, { data: "2026-09-25", numero: 17 },
+  ], [
+    { data: "2026-07-29", numero: 15, pedra: 1111 }, { data: "2026-09-12", pedra: 1028 },
+  ], 3000);
+  expect(dados.map(({ data, pedra }) => [data, pedra])).toEqual([
+    ["2026-09-25", null], ["2026-09-14", null], ["2026-09-12", 1028], ["2026-08-02", 1111],
+  ]);
+});

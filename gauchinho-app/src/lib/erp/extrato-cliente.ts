@@ -100,17 +100,37 @@ export function proximidadesCota(cota: CotaExtrato, resultados: ResultadoAssembl
 
 export function sorteiosExtrato(
   numeroCota: string,
-  assembleias: { data: string }[],
-  pedras: { data: string; pedra: number }[],
+  assembleias: { data: string; numero?: number | null }[],
+  pedras: { data: string; numero?: number | null; pedra: number }[],
   capacidade: number | null,
 ) {
   const numero = Number(normalizarCotaContemplacao(numeroCota));
-  const porData = new Map(pedras.filter(({ pedra }) =>
+  const registros = pedras.filter(({ pedra }) =>
     Number.isSafeInteger(pedra) && pedra > 0 && (!capacidade || pedra <= capacidade)
-  ).map(({ data, pedra }) => [data, pedra]));
-  const datas = new Set([...assembleias.map(({ data }) => data), ...porData.keys()]);
-  return [...datas].sort((a, b) => b.localeCompare(a)).map(data => {
-    const pedra = porData.get(data) ?? null;
+  );
+  const porData = new Map(assembleias.map(({ data }) => [data, null as number | null]));
+  const semCorrespondencia: typeof registros = [];
+  for (const registro of registros) {
+    const assembleia = registro.numero == null
+      ? assembleias.find(a => a.data === registro.data)
+      : assembleias.find(a => a.numero === registro.numero) ??
+        assembleias.find(a => a.numero == null && a.data === registro.data);
+    if (assembleia) porData.set(assembleia.data, registro.pedra);
+    else semCorrespondencia.push(registro);
+  }
+
+  for (const registro of semCorrespondencia) {
+    const mes = registro.data.slice(0, 7);
+    const noMes = assembleias.filter(a => a.data.startsWith(mes));
+    const assembleia = noMes.length === 1 ? noMes[0] : null;
+    const diasAntes = assembleia ? (Date.parse(assembleia.data) - Date.parse(registro.data)) / 86_400_000 : Number.NaN;
+    // Datas da Loteria Federal e da reunião podem diferir. Só associe quando houver um par inequívoco.
+    const outraPedraNoMes = semCorrespondencia.some(p => p !== registro && p.data.startsWith(mes));
+    const corresponde = registro.numero == null && assembleia && !outraPedraNoMes &&
+      porData.get(assembleia.data) === null && diasAntes >= 0 && diasAntes <= 7;
+    porData.set(corresponde ? assembleia.data : registro.data, registro.pedra);
+  }
+  return [...porData.entries()].sort(([a], [b]) => b.localeCompare(a)).map(([data, pedra]) => {
     const distancia = pedra !== null && numero > 0 && (!capacidade || numero <= capacidade)
       ? distanciaParaCima(pedra, numero, capacidade) : Number.NaN;
     return {

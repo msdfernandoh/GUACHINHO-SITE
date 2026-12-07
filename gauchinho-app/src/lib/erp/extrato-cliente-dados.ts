@@ -66,7 +66,7 @@ export async function obterExtratoCliente(db: ReturnType<typeof createAdminClien
       const pedrasDaCota = pedras.filter(p => p.grupo_id === cota.grupo_id &&
         p.data_assembleia >= (inicio || hoje) &&
         (!cota.data_contemplacao || p.data_assembleia <= cota.data_contemplacao))
-        .map(p => ({ data: p.data_assembleia, pedra: p.pedra_sorteada }));
+        .map(p => ({ data: p.data_assembleia, numero: p.numero_assembleia, pedra: p.pedra_sorteada }));
       return { id: cota.id, grupo: cota.numero_grupo, cota: cota.numero_cota, contemplada: cota.contemplada,
         ...calculo,
         assembleias,

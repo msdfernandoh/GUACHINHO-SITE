@@ -1,5 +1,13 @@
 # ARQUITETURA MASTER SAAS MULTIEMPRESA — GAUCHINHO SITE
 
+### Datas de sorteio e assembleia no Extrato de Clientes (07/12/2026)
+
+O extrato vincula a pedra ao resultado pela numeração da assembleia ou pela
+data. Sem número e com datas diferentes, a associação exige um único par no
+mês e sorteio nos sete dias anteriores à assembleia. A linha consolidada
+mostra a data do Newcon. Relatório em
+`docs/relatorios-fases/EXTRATO-ASSEMBLEIAS-E-PEDRAS-2026-12-07.md`.
+
 ### Visibilidade do bloqueio de boletos por cliente (07/12/2026)
 
 O Controle de Boletos identifica cotas sem PDF que ficaram fora da busca por
