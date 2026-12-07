@@ -24,7 +24,12 @@ export type CotaPdf = {
   id: string; grupo: string | null; cota: string | null; contemplada: boolean | null; adesao: string | null; quantidade: number;
   contratado: number | null; atual: number | null; valorizacao: number | null; percentual: number | null; totalParcelas: number | null;
   projecao3: number | null; projecao5: number | null; taxa: number | null; reajustou: boolean;
-  assembleias: { data: string; evento?: { tipo: "contemplada" | "sem_pagamento"; modalidade: string } | null }[];
+  assembleias: {
+    data: string;
+    sorteadasAtivas: string[];
+    sorteadasCanceladas: string[];
+    evento?: { tipo: "contemplada" | "sem_pagamento"; modalidade: string } | null;
+  }[];
   sorteios: { data: string; pedra: number | null; distancia: number | null; percentual: number | null }[];
 };
 export type ExtratoPdfDados = { cliente: { nome: string }; hoje: string; mes: string; historico: string; cotas: CotaPdf[] };
@@ -260,17 +265,25 @@ function CotaBloco({ c, i }: { c: CotaPdf; i: number }) {
 
       <Text style={[s.h2, { marginTop: 14, marginBottom: 6 }]}>Assembleias {c.sorteios.length ? `(${c.sorteios.length})` : ""}</Text>
       <View style={{ flexDirection: "row", backgroundColor: NAVY, borderTopLeftRadius: 6, borderTopRightRadius: 6, paddingVertical: 5, paddingHorizontal: 8 }}>
-        {["Data", "Sorteados do mês", "Distância", "Proximidade histórica"].map((h, k) => (
+        {["Data", "Resultado do sorteio", "Distância", "Proximidade histórica"].map((h, k) => (
           <Text key={h} style={{ width: ["18%", "42%", "15%", "25%"][k], fontSize: 7.5, fontWeight: 700, color: "#fff" }}>{h}</Text>
         ))}
       </View>
       {c.sorteios.map((a, k) => {
-        const evento = c.assembleias.find(assembleia => assembleia.data === a.data)?.evento;
+        const resultado = c.assembleias.find(assembleia => assembleia.data === a.data);
+        const evento = resultado?.evento;
         return (
         <View key={a.data} wrap={false} style={{ flexDirection: "row", paddingVertical: 4.5, paddingHorizontal: 8, backgroundColor: evento ? (evento.tipo === "contemplada" ? "#eafaf3" : "#fff6e0") : k % 2 ? PAPER : "#fff", borderBottomWidth: 1, borderColor: LINE }}>
           <Text style={{ width: "18%", fontSize: 8 }}>{data(a.data)}</Text>
           <View style={{ width: "42%" }}>
-            <Text style={{ fontSize: 8 }}>{a.pedra ?? "Pedra não registrada"}</Text>
+            <Text style={{ fontSize: 8, fontWeight: 700 }}>
+              {resultado?.sorteadasAtivas.length ? `Cotas sorteadas: ${resultado.sorteadasAtivas.join(", ")}` :
+                resultado ? "Sem cota ativa sorteada" : "Resultado oficial indisponível"}
+            </Text>
+            {resultado?.sorteadasCanceladas.length ? (
+              <Text style={{ fontSize: 7, color: SOFT }}>Canceladas: {resultado.sorteadasCanceladas.join(", ")}</Text>
+            ) : null}
+            <Text style={{ fontSize: 7, color: SOFT }}>{a.pedra === null ? "Pedra não registrada" : `Pedra do grupo: ${a.pedra}`}</Text>
             {evento && (
               <Text style={{ fontSize: 7, fontWeight: 700, color: evento.tipo === "contemplada" ? VERDE : "#a15c00" }}>
                 {evento.tipo === "contemplada" ? `Sua cota foi contemplada · ${rotuloModalidadeContemplacao(evento.modalidade) ?? "contemplação"}` : `Contemplada por ${(rotuloModalidadeContemplacao(evento.modalidade) ?? "lance").toLowerCase()} · lance não pago`}

@@ -50,6 +50,21 @@ describe("extrato por cota", () => {
     ], 3000, "2026-01-01", "2026-11-25", new Set(["g:493:2026-09-10"]));
     expect(r.map((a) => a.evento?.tipo)).toEqual(["contemplada", "sem_pagamento", "sem_pagamento"]);
   });
+  it("retorna os sorteios oficiais por situação a partir da versão vigente da assembleia", () => {
+    const base = { grupo_id: "g", assembleia_numero: 55, assembleia_data: "2026-08-13" };
+    const dados = proximidadesCota(cota, [
+      { ...base, id: "antiga", criado_em: "2026-08-13", cotas: [
+        { cota: "1005-00", modalidade: "SORTEIO", situacao_cota: "ATIVA", percentual_lance: 0 },
+      ] },
+      { ...base, id: "vigente", criado_em: "2026-08-14", cotas: [
+        { cota: "1006-00", modalidade: "SORTEIO", situacao_cota: "ATIVA", percentual_lance: 0 },
+        { cota: "0999-01", modalidade: "SORTEIO", situacao_cota: "CANCELADA", percentual_lance: 0 },
+        { cota: "1021-00", modalidade: "LANCE_FIXO", situacao_cota: "ATIVA", percentual_lance: 40 },
+      ] },
+    ], 2000, "2026-01-01", "2026-11-25");
+    expect(dados).toHaveLength(1);
+    expect(dados[0]).toMatchObject({ sorteadasAtivas: ["1006-00"], sorteadasCanceladas: ["0999-01"] });
+  });
   it("informa ausência de histórico e de parcela sem estimar um total", () => {
     const dados = calcularExtratoCota({ ...cota, snapshot_cota: {}, parcela_vigente_newcon: null }, "2026-11-25", "2026-11");
     expect(dados.totalParcelas).toBeNull();

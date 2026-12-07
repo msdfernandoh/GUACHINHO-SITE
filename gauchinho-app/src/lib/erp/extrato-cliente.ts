@@ -1,5 +1,5 @@
 import type { ResultadoAssembleia } from "./contemplacoes";
-import { chaveRecusa, normalizarCotaContemplacao, resultadosVigentes } from "./contemplacoes";
+import { chaveRecusa, cotasUnicas, normalizarCotaContemplacao, resultadosVigentes } from "./contemplacoes";
 
 export type ReajusteExtrato = { data_iso: string; preco: number; tipo: string; variacao_percentual?: string };
 export type CotaExtrato = {
@@ -94,7 +94,12 @@ export function proximidadesCota(cota: CotaExtrato, resultados: ResultadoAssembl
         tipo: minha.situacao_cota === "DESCLASSIFICADA" || recusas.has(chaveRecusa(cota.grupo_id, cota.numero_cota, a.assembleia_data)) ? "sem_pagamento" : "contemplada",
         modalidade: minha.modalidade,
       };
-      return { data: a.assembleia_data, numero: a.assembleia_numero, melhor, percentual, evento };
+      const cotasSorteadas = cotasUnicas(a.cotas.filter(r => r.modalidade.includes("SORTEIO")));
+      return {
+        data: a.assembleia_data, numero: a.assembleia_numero, melhor, percentual, evento,
+        sorteadasAtivas: cotasSorteadas.filter(r => r.situacao_cota === "ATIVA").map(r => r.cota),
+        sorteadasCanceladas: cotasSorteadas.filter(r => r.situacao_cota === "CANCELADA").map(r => r.cota),
+      };
     }).sort((a, b) => b.data.localeCompare(a.data));
 }
 

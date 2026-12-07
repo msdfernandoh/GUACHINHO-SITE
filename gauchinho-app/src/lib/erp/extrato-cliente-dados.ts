@@ -4,7 +4,7 @@ import { obterHojeCuiaba } from "@/lib/erp/conta-corrente-periodos";
 import { chaveRecusa } from "@/lib/erp/contemplacoes";
 import { calcularExtratoCota, proximidadesCota, sorteiosExtrato, type CotaExtrato } from "@/lib/erp/extrato-cliente";
 import { aplicarCorrecaoPedra } from "@/lib/erp/assembleias-pedras-historico";
-import type { ResultadoAssembleia } from "@/lib/erp/contemplacoes";
+import { carregarResultados } from "@/lib/erp/assembleias-resumo";
 
 export async function obterExtratoCliente(db: ReturnType<typeof createAdminClient>, empresaId: string, clienteId: string, historico = "12", mesReferencia = "") {
   if (!/^[0-9a-f-]{36}$/i.test(clienteId)) throw new Error("Cliente inválido.");
@@ -42,18 +42,10 @@ export async function obterExtratoCliente(db: ReturnType<typeof createAdminClien
       if (res.data.length < 500) break;
     }
   }
-  const resultados: ResultadoAssembleia[] = [];
-  if (ids.length) {
-    for (let offset = 0; ; offset += 500) {
-      let query = db.from("grupo_assembleias_resultados").select("id,grupo_id,assembleia_numero,assembleia_data,criado_em,cotas")
-        .in("grupo_id", ids).lte("assembleia_data", hoje).order("id").range(offset, offset + 499);
-      if (historico !== "todos") query = query.gte("assembleia_data", inicio12);
-      const res = await query;
-      if (res.error) throw new Error("Não foi possível consultar as assembleias.");
-      resultados.push(...res.data as ResultadoAssembleia[]);
-      if (res.data.length < 500) break;
-    }
-  }
+  const resultados = await carregarResultados(db, ids, undefined, {
+    inicio: historico === "todos" ? undefined : inicio12,
+    fimInclusivo: hoje,
+  });
   const recusasRes = ids.length ? await db.from("cota_contemplacao_recusas").select("grupo_id,numero_cota,assembleia_data").eq("empresa_id", empresaId).in("grupo_id", ids) : { data: [] };
   const recusas = new Set((recusasRes.data ?? []).map((r) => chaveRecusa(r.grupo_id, r.numero_cota, r.assembleia_data)));
   return {

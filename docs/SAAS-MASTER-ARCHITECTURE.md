@@ -1,5 +1,12 @@
 # ARQUITETURA MASTER SAAS MULTIEMPRESA — GAUCHINHO SITE
 
+### Cotas sorteadas no Extrato de Clientes (07/12/2026)
+
+O extrato usa o carregador de resultados verificados de Assembleias e Pedras
+e mostra as cotas sorteadas ativas e canceladas na linha da assembleia. A
+pedra do grupo serve ao cálculo de distância e proximidade. Relatório em
+`docs/relatorios-fases/EXTRATO-RESULTADOS-SORTEIO-2026-12-07.md`.
+
 ### Primeira assembleia no histórico do Extrato de Clientes (07/12/2026)
 
 O histórico do extrato usa a primeira assembleia cadastrada do grupo como

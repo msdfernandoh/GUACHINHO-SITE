@@ -5,7 +5,12 @@ import { indicadoresContemplacoes, resultadosVigentes, type ResultadoAssembleia 
 type Supa = Awaited<ReturnType<typeof createClient>>;
 type GrupoAssembleia = Awaited<ReturnType<typeof listarGruposParaAssembleias>>[number];
 
-export async function carregarResultados(supabase: Supa, grupoIds: string[], mesAno?: string) {
+export async function carregarResultados(
+  supabase: Pick<Supa, "from">,
+  grupoIds: string[],
+  mesAno?: string,
+  periodo?: { inicio?: string; fimInclusivo: string },
+) {
   const rows: ResultadoAssembleia[] = [];
   if (!grupoIds.length) return rows;
   for (let offset = 0; ; offset += 500) {
@@ -17,6 +22,8 @@ export async function carregarResultados(supabase: Supa, grupoIds: string[], mes
       const fim = new Date(Date.UTC(ano, mes, 1)).toISOString().slice(0, 10);
       query = query.gte("assembleia_data", mesAno + "-01").lt("assembleia_data", fim);
     }
+    if (periodo?.inicio) query = query.gte("assembleia_data", periodo.inicio);
+    if (periodo) query = query.lte("assembleia_data", periodo.fimInclusivo);
     const { data, error } = await query;
     if (error) throw new Error("Resultados verificados indisponíveis. A importação corrigida precisa estar instalada. " + error.message);
     rows.push(...(data ?? []) as ResultadoAssembleia[]);
