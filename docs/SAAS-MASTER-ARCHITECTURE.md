@@ -1,5 +1,14 @@
 # ARQUITETURA MASTER SAAS MULTIEMPRESA — GAUCHINHO SITE
 
+### Execução de lances pendentes pelo ERP (07/12/2026)
+
+Robôs e Automações lista todas as configurações de lances da empresa,
+incluindo Fernando e Eroni. Lances e Estratégias oferece lotes de primeiros
+lances, alterações de oferta e pendências (primeiros, alterados e vencidos).
+O worker revalida a conta, a situação da cota e a revisão antes da oferta.
+Salvar a estratégia continua separado do disparo e do agendamento. Relatório
+em `docs/relatorios-fases/LANCES-PENDENTES-POR-CONTA-2026-12-07.md`.
+
 ### Fichas arquivadas do repasse em Lances e Estratégias (07/12/2026)
 
 Lances omite o cadastro mínimo de repasse arquivado quando há uma única ficha

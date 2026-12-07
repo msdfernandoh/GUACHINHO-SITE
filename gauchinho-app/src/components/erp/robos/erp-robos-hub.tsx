@@ -1,6 +1,9 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { enfileirarLancesPendentesAction } from "@/app/erp/lances/actions";
+import { descreverAgendamento } from "@/lib/automacoes/robos/agendamento.mjs";
 import {
   Bot,
   Play,
@@ -36,9 +39,11 @@ interface ErpRobosHubProps {
 }
 
 export function ErpRobosHub({ empresaNome, initialRobos, initialStats, initialHistorico }: ErpRobosHubProps) {
+  const router = useRouter();
   const [robos, setRobos] = useState<FranquiaRoboDTO[]>(initialRobos);
   const [stats] = useState<RobosDashboardStats>(initialStats);
   const [historico, setHistorico] = useState<RoboExecucaoItemDTO[]>(initialHistorico);
+  useEffect(() => setHistorico(initialHistorico), [initialHistorico]);
   const [abaAtiva, setAbaAtiva] = useState<"robos" | "mapeamento" | "historico">("robos");
 
   const [isPending, startTransition] = useTransition();
@@ -58,7 +63,7 @@ export function ErpRobosHub({ empresaNome, initialRobos, initialStats, initialHi
   // Modal de Mapeamento
   const [roboMapeamentoModal, setRoboMapeamentoModal] = useState<FranquiaRoboDTO | null>(null);
 
-  const roboLances = robos.find((r) => r.tipoRotina === "FRANQUIA_LANCES_AUTOMATICOS");
+  const robosLances = robos.filter((r) => r.tipoRotina === "FRANQUIA_LANCES_AUTOMATICOS");
   const roboBoletos =
     robos.find(
       (r) =>
@@ -133,13 +138,24 @@ export function ErpRobosHub({ empresaNome, initialRobos, initialStats, initialHi
     });
   }
 
-  function handleDispararExecucao(roboId: string) {
+  function handleDispararExecucao(roboId: string, lances = false) {
+    if (lances && !window.confirm("Enviar os primeiros lances, alterados e vencidos desta conta para o Newcon?")) return;
     setExecutandoRoboId(roboId);
     setMensagemErro(null);
     setMensagemSucesso(null);
 
     startTransition(async () => {
       try {
+        if (lances) {
+          const res = await enfileirarLancesPendentesAction("PENDENTES", roboId);
+          if (!res.ok) throw new Error(res.mensagem);
+          if (res.falhas.length) setMensagemErro(res.falhas.join(" "));
+          if (res.encaminhadas) {
+            setMensagemSucesso(`${res.encaminhadas} cota(s) na fila de lances.`);
+            router.refresh();
+          } else if (!res.falhas.length) setMensagemSucesso("Nenhuma cota pendente elegível para esta conta.");
+          return;
+        }
         const res = await executarRoboFranquiaAction(roboId);
         if (res.success) {
           setMensagemSucesso("Execução enfileirada com sucesso! O robô iniciará o processamento.");
@@ -313,8 +329,8 @@ export function ErpRobosHub({ empresaNome, initialRobos, initialStats, initialHi
       {/* ABA 1: ROBÔS DA FRANQUIA */}
       {abaAtiva === "robos" && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          {/* CARD ROBÔ 1: LANCES */}
-          <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:shadow-md">
+          {robosLances.map(roboLances => (
+          <div key={roboLances.id} className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:shadow-md">
             <div>
               <div className="flex items-start justify-between">
                 <div className="flex items-center gap-3">
@@ -322,11 +338,9 @@ export function ErpRobosHub({ empresaNome, initialRobos, initialStats, initialHi
                     <TicketCheck className="h-6 w-6" />
                   </div>
                   <div>
-                    <span className="inline-flex items-center gap-1 rounded bg-blue-100 px-2 py-0.5 text-[11px] font-bold text-blue-800">
-                      ROBÔ 1
-                    </span>
                     <h3 className="mt-0.5 text-lg font-bold text-slate-900">
-                      Lances Automáticos (Novas Vendas & Semestral)
+                      {roboLances.configuracaoTarefas.robo_boleto_login === "RACON_FERNANDO" ? "Lances · Fernando" :
+                        roboLances.configuracaoTarefas.robo_boleto_login === "GAUCHINHO_ERONI" ? "Lances · Eroni" : roboLances.nome}
                     </h3>
                   </div>
                 </div>
@@ -343,9 +357,7 @@ export function ErpRobosHub({ empresaNome, initialRobos, initialStats, initialHi
               </div>
 
               <p className="mt-4 text-sm leading-relaxed text-slate-600">
-                Aplica lances automáticos <strong>uma vez por mês a cada nova venda</strong> e atualiza
-                as estratégias de lance de <strong>6 em 6 meses</strong> para toda a carteira de cotas
-                da franquia no portal Newcon/Racon.
+                Envia primeiros lances, lances alterados e renovações vencidas desta conta ao Newcon.
               </p>
 
               {/* Informações Operacionais */}
@@ -375,7 +387,7 @@ export function ErpRobosHub({ empresaNome, initialRobos, initialStats, initialHi
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-slate-500">Periodicidade:</span>
-                  <span className="font-bold text-slate-900">Mensal + Semestral (6 em 6 meses)</span>
+                  <span className="font-bold text-slate-900">{descreverAgendamento(roboLances.configuracaoTarefas)}</span>
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="font-semibold text-slate-500">Ponto de Venda:</span>
@@ -397,8 +409,9 @@ export function ErpRobosHub({ empresaNome, initialRobos, initialStats, initialHi
             {/* Ações do Card */}
             <div className="mt-6 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-5">
               <button
-                disabled={isPending || executandoRoboId === roboLances?.id}
-                onClick={() => roboLances && handleDispararExecucao(roboLances.id)}
+                disabled={isPending || !roboLances.ativo || roboLances.modo !== "PRODUCAO" ||
+                  !["RACON_FERNANDO", "GAUCHINHO_ERONI"].includes(String(roboLances.configuracaoTarefas.robo_boleto_login))}
+                onClick={() => handleDispararExecucao(roboLances.id, true)}
                 className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-blue-700 disabled:opacity-50"
               >
                 {executandoRoboId === roboLances?.id ? (
@@ -407,7 +420,7 @@ export function ErpRobosHub({ empresaNome, initialRobos, initialStats, initialHi
                   </>
                 ) : (
                   <>
-                    <Play className="h-4 w-4" /> Executar Lances Agora
+                    <Play className="h-4 w-4" /> Executar lances pendentes
                   </>
                 )}
               </button>
@@ -427,6 +440,7 @@ export function ErpRobosHub({ empresaNome, initialRobos, initialStats, initialHi
               </button>
             </div>
           </div>
+          ))}
 
           {/* CARD ROBÔ 2: BOLETOS */}
           <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:shadow-md">

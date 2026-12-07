@@ -6,6 +6,7 @@ import { chaveGrupoFiltro, listarGruposFiltro } from "@/lib/erp/vendas-filtro-gr
 import { obterHojeCuiaba } from "@/lib/erp/conta-corrente-periodos";
 import { CheckCircle2, AlertTriangle, Search, FileText, X, History, Loader2, Info, Ban, Trophy, Download, ChevronLeft, ChevronRight } from "lucide-react";
 import {
+  enfileirarLancesPendentesAction,
   salvarEstrategiaLanceCompletaAction,
   solicitarNovaOfertaLanceAction,
   alterarStatusCotaLanceAction,
@@ -44,6 +45,7 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
   const [erroStatusCota, setErroStatusCota] = useState<{ id: string; mensagem: string } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [solicitacaoStatus, setSolicitacaoStatus] = useState<string | null>(null);
+  const [erroLote, setErroLote] = useState<string | null>(null);
   const [cotaParaDesmarcar, setCotaParaDesmarcar] = useState<CotaLanceOperacionalDTO | null>(null);
   const [erroRecusa, setErroRecusa] = useState<string | null>(null);
 
@@ -77,6 +79,28 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
   const formatarDia = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Cuiaba", year: "numeric", month: "2-digit", day: "2-digit" });
   const formatarAlteracao = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Cuiaba", dateStyle: "short", timeStyle: "short" });
   const hoje = obterHojeCuiaba();
+  const { total: totalPendentes, primeiros: totalPrimeiros, alterados: totalAlterados } =
+    stats.lancesPendentes ?? { total: 0, primeiros: 0, alterados: 0 };
+
+  function executarLote(modo: "PENDENTES" | "PRIMEIROS" | "ALTERADOS", descricao: string) {
+    if (!window.confirm(`Enviar ${descricao} da carteira da empresa para oferta no Newcon?`)) return;
+    setErroLote(null);
+    setSolicitacaoStatus(null);
+    startTransition(async () => {
+      const resposta = await enfileirarLancesPendentesAction(modo);
+      if (!resposta.ok) {
+        setErroLote(resposta.mensagem);
+        return;
+      }
+      setSolicitacaoStatus(resposta.encaminhadas
+        ? `${resposta.encaminhadas} cota(s) na fila. Acompanhe em Robôs e Automações.`
+        : "Nenhuma nova cota entrou na fila.");
+      const avisos = [...resposta.falhas];
+      if (resposta.semRobo) avisos.push(`${resposta.semRobo} cota(s) sem um robô único para a conta operacional.`);
+      if (avisos.length) setErroLote(avisos.join(" "));
+      router.refresh();
+    });
+  }
   const filteredRows = rows.filter((r) => {
     if (somenteAlteradasHoje && (!r.ultimaAlteracaoEstrategia ||
       formatarDia.format(new Date(r.ultimaAlteracaoEstrategia.em)) !== hoje)) return false;
@@ -186,6 +210,23 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
   return (
     <div className="space-y-6">
       {solicitacaoStatus && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">{solicitacaoStatus}</p>}
+      {erroLote && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-900">{erroLote}</p>}
+      {podeSolicitarNovaOferta && (
+        <section className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+          <button type="button" disabled={isPending || totalPendentes === 0} onClick={() => executarLote("PENDENTES", "lances pendentes")} className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">
+            Executar pendentes ({totalPendentes})
+          </button>
+          <button type="button" disabled={isPending || totalPrimeiros === 0} onClick={() => executarLote("PRIMEIROS", "primeiros lances")} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold disabled:opacity-50">
+            Primeiros lances ({totalPrimeiros})
+          </button>
+          <button type="button" disabled={isPending || totalAlterados === 0} onClick={() => executarLote("ALTERADOS", "lances alterados")} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold disabled:opacity-50">
+            Lances alterados ({totalAlterados})
+          </button>
+          <p className="basis-full text-xs text-slate-600 dark:text-slate-300">
+            Pendentes inclui primeiros lances, alterações de oferta e lances vencidos. Salvar a estratégia não enfileira a oferta imediatamente.
+          </p>
+        </section>
+      )}
       {/* ───────────────────────────────────────────────────────────
           1. CARDS DE RESUMO SUPERIOR
       ─────────────────────────────────────────────────────────── */}

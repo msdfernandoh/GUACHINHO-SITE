@@ -18,6 +18,7 @@
 import path from 'node:path'
 import fs from 'node:fs'
 import { encontrarOfertaComprovada, conferirTextoComprovante } from './robo-lances-retomada.mjs'
+import { incluiLancePendente, motivosLancePendente } from '../gauchinho-app/src/lib/automacoes/robos/lances-pendentes.mjs'
 import { createRequire } from 'node:module'
 const requireApp = createRequire(new URL('../gauchinho-app/package.json', import.meta.url))
 
@@ -225,10 +226,11 @@ export async function executarRoboLances({
   dryRun = false,
 }) {
   log('=== INICIANDO ROBÔ DE OFERTA DE LANCES AUTOMÁTICOS DA FRANQUIA ===')
-  const incluirLancesVencidos = config.configuracao_tarefas?.modo_execucao_lances === 'TODOS'
-  log(incluirLancesVencidos
-    ? 'Modo de execução: todas as cotas marcadas, incluindo estratégias com lance vencido.'
-    : 'Modo de execução: somente cotas sem lance vencido.')
+  const modoLances = config.configuracao_tarefas?.modo_execucao_lances || 'SEM_VENCIDOS'
+  const incluirLancesVencidos = modoLances === 'TODOS'
+  const somentePendentes = ['PENDENTES', 'PRIMEIROS', 'ALTERADOS'].includes(modoLances)
+  const dataLocal = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Cuiaba', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
+  log(`Modo de execução de lances: ${modoLances}.`)
 
   const empresaId = config.empresa_id
   let targetEmpresaId = empresaId
@@ -294,12 +296,13 @@ export async function executarRoboLances({
       parcela,
       status,
       grupo_id,
-      venda:vendas(id, cliente_id, cliente_nome, cliente_cpf_cnpj, cliente_telefone, cliente:clientes(id, nao_executar_lance_automatico)),
+      venda:vendas!inner(id, status, cliente_id, cliente_nome, cliente_cpf_cnpj, cliente_telefone, cliente:clientes(id, nao_executar_lance_automatico)),
       grupo:grupos_consorcio(codigo_grupo, percentual_lance_embutido, permite_lance_embutido, modalidades:grupos_modalidades_lance(nome, ativo, percentual_lance_embutido))
     `)
     .eq('empresa_id', targetEmpresaId)
-    .neq('status', 'cancelada')
-    .neq('status', 'contemplada')
+    .eq('status', 'ativa')
+    .not('contemplada', 'is', true)
+    .neq('venda.status', 'cancelada')
     .not('numero_cota', 'is', null)
     .order('numero_grupo', { ascending: true })
 
@@ -311,6 +314,7 @@ export async function executarRoboLances({
 
   const alvos = config.configuracao_tarefas?.cotas_alvo_ids
   const revisaoRenovacao = config.configuracao_tarefas?.renovacao_antecipada_versao
+  const revisoesPendentes = config.configuracao_tarefas?.revisoes_lances_pendentes
   if (Array.isArray(alvos) && alvos.length === 0) throw new Error('Execução direcionada sem cota selecionada.')
   if (revisaoRenovacao && (!Array.isArray(alvos) || alvos.length !== 1)) {
     throw new Error('A nova oferta exige uma única cota selecionada.')
@@ -331,7 +335,7 @@ export async function executarRoboLances({
     ? (cotasDb || []).filter((cota) => cotasAlvoIds.has(cota.id))
     : cotasDb
 
-  if (!dryRun && !cotasDbProcessaveis?.length) {
+  if ((!dryRun || somentePendentes) && !cotasDbProcessaveis?.length) {
     if (revisaoRenovacao) throw new Error('A cota selecionada deixou de estar disponível para nova oferta.')
     log('Nenhuma cota autorizada para o login selecionado.')
     return { cotasElegiveis: 0, cotasProcessadas: 0, lancesOfertados: 0 }
@@ -351,10 +355,26 @@ export async function executarRoboLances({
     const cotaIds = cotasDbProcessaveis.map(c => c.id)
     const { data: estrategiasCotas, error: errEstrategias } = await admin
       .from('cota_estrategias_lance')
-      .select('cota_definitiva_id, updated_at, ativa, lance_livre_ativo, lance_livre_percentual, lance_livre_embutido_percentual, lance_fixo_ativo, lance_fixo_percentual, lance_fixo_embutido_percentual, segundo_lance_fixo_ativo, segundo_lance_fixo_percentual, segundo_lance_fixo_embutido_percentual, repetir_seis_assembleias, ultimo_lance_ofertado_em, data_vencimento, confirmado')
+      .select('cota_definitiva_id, updated_at, ativa, lance_livre_ativo, lance_livre_percentual, lance_livre_valor, lance_livre_embutido_percentual, lance_fixo_ativo, lance_fixo_percentual, lance_fixo_valor, lance_fixo_embutido_percentual, segundo_lance_fixo_ativo, segundo_lance_fixo_percentual, segundo_lance_fixo_valor, segundo_lance_fixo_embutido_percentual, repetir_seis_assembleias, ultimo_lance_ofertado_em, data_lance, data_vencimento, confirmado, confirmado_em, protocolo_lance_livre, protocolo_lance_fixo, protocolo_segundo_lance_fixo')
       .in('cota_definitiva_id', cotaIds)
     if (errEstrategias) throw new Error('Não foi possível consultar as estratégias: ' + errEstrategias.message)
     const estrategiasMap = new Map((estrategiasCotas || []).map(e => [e.cota_definitiva_id, e]))
+    const historicoPorCota = new Map()
+    if (somentePendentes) {
+      for (let offset = 0; ; offset += 500) {
+        const { data, error } = await admin.from('cota_estrategias_lance_historico')
+          .select('cota_definitiva_id,created_at,estado_anterior,estado_novo')
+          .eq('empresa_id', targetEmpresaId).in('cota_definitiva_id', cotaIds)
+          .order('id').range(offset, offset + 499)
+        if (error) throw new Error('Não foi possível conferir as alterações de lance: ' + error.message)
+        for (const evento of data || []) {
+          const lista = historicoPorCota.get(evento.cota_definitiva_id) || []
+          lista.push(evento)
+          historicoPorCota.set(evento.cota_definitiva_id, lista)
+        }
+        if (!data || data.length < 500) break
+      }
+    }
     if (revisaoRenovacao && Date.parse(estrategiasMap.get(alvos[0])?.updated_at) !== Date.parse(revisaoRenovacao)) {
       throw new Error('A estratégia foi alterada após a solicitação. Revise a cota e solicite novamente.')
     }
@@ -381,7 +401,7 @@ export async function executarRoboLances({
     // Uma reoferta direcionada é uma correção operacional explícita da cota
     // escolhida. Ela não pode ser descartada pelo bloqueio geral de seis
     // assembleias, que continua obrigatório nas execuções em lote.
-    if (!isManualTest && !isExecucaoDirecionada) {
+    if (!somentePendentes && !isManualTest && !isExecucaoDirecionada) {
       const { data: estsAtivas } = await admin
         .from('cota_estrategias_lance')
         .select('cota_definitiva_id, repetir_seis_assembleias, ultimo_lance_ofertado_em, data_vencimento, confirmado')
@@ -430,6 +450,13 @@ export async function executarRoboLances({
         )) {
           log(`[SEM ESTRATÉGIA] Ignorando Grupo ${c.numero_grupo} / Cota ${c.numero_cota}: nenhuma estratégia ativa configurada em /erp/lances.`)
           return false
+        }
+        if (somentePendentes) {
+          if (revisoesPendentes && Date.parse(estrategia.updated_at) !== Date.parse(revisoesPendentes[c.id])) {
+            log(`[ESTRATÉGIA ALTERADA] Cota ${c.numero_grupo}/${c.numero_cota} precisa de nova solicitação.`)
+            return false
+          }
+          return incluiLancePendente(motivosLancePendente(estrategia, historicoPorCota.get(c.id) || [], dataLocal), modoLances)
         }
         if (!isManualTest && !isExecucaoDirecionada && devePularLanceVencido(estrategia, incluirLancesVencidos)) {
           log(`[LANCE VENCIDO] Ignorando Grupo ${c.numero_grupo} / Cota ${c.numero_cota}: selecione “Executar todas” para renovar uma estratégia vencida.`)
@@ -664,6 +691,17 @@ export async function executarRoboLances({
     log(`[${i + 1}/${listaCotas.length}] Processando ofertas da Cota Grupo ${item.numero_grupo} / Cota ${item.numero_cota} (${item.cliente_nome})...`)
 
     try {
+      if (revisoesPendentes && item.cota_definitiva_id) {
+        const { data: atual, error } = await admin.from('cota_estrategias_lance')
+          .select('updated_at, ativa, cota:cotas_definitivas!inner(status,contemplada,robo_boleto_login,venda:vendas(status,cliente:clientes(nao_executar_lance_automatico)))')
+          .eq('empresa_id', targetEmpresaId).eq('cota_definitiva_id', item.cota_definitiva_id).maybeSingle()
+        if (error || !atual?.ativa || atual.cota?.status !== 'ativa' || atual.cota?.contemplada ||
+          atual.cota?.robo_boleto_login !== loginLance || atual.cota?.venda?.status === 'cancelada' ||
+          clienteEstaBloqueadoParaLance(atual.cota?.venda) ||
+          Date.parse(atual.updated_at) !== Date.parse(revisoesPendentes[item.cota_definitiva_id])) {
+          throw new Error('A conta, a cota ou a estratégia mudou após o pedido. Confira e solicite novamente.')
+        }
+      }
       if (!page.url().includes('frmConAtSrcConsorciado')) {
         await page.goto('https://nwcweb.randonconsorcios.com.br/CONAT/frmConAtSrcConsorciado.aspx', {
           waitUntil: 'commit',

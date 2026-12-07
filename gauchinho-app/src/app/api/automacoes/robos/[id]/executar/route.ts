@@ -82,7 +82,8 @@ export async function POST(
     const cotasAlvoIds = Array.isArray(body?.cotasAlvoIds)
       ? body.cotasAlvoIds.filter((valor: unknown): valor is string => typeof valor === 'string' && /^[0-9a-f-]{36}$/i.test(valor)).slice(0, 500)
       : undefined
-    const modoExecucaoLances = body?.modoExecucaoLances === 'TODOS' ? 'TODOS' : 'SEM_VENCIDOS'
+    const modoExecucaoLances = body?.modoExecucaoLances === 'TODOS' ? 'TODOS'
+      : body?.modoExecucaoLances === 'PENDENTES' ? 'PENDENTES' : 'SEM_VENCIDOS'
     const buscaDeBoletos = body?.competenciaBoleto !== undefined
     if (buscaDeBoletos) {
       const { empresaAtiva } = await getCurrentTenantContext()

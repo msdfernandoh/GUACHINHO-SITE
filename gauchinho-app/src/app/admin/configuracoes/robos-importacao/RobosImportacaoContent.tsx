@@ -365,7 +365,7 @@ export function RobosImportacaoContent({
     }
   }
 
-  const executarRobo = async (robo: RoboConfigOutput, forcar = false, cotasAlvoIds?: string[], modoExecucaoLances: 'SEM_VENCIDOS' | 'TODOS' = 'SEM_VENCIDOS') => {
+  const executarRobo = async (robo: RoboConfigOutput, forcar = false, cotasAlvoIds?: string[], modoExecucaoLances: 'SEM_VENCIDOS' | 'PENDENTES' | 'TODOS' = 'SEM_VENCIDOS') => {
     setRoboPodeForcar(null)
     setRoboEmExecucao(robo)
     setFalhasRobo([])
@@ -1147,10 +1147,10 @@ export function RobosImportacaoContent({
                 const escolha = roboParaEscolherEscopo
                 if (!escolha) return
                 setRoboParaEscolherEscopo(null)
-                void executarRobo(escolha.robo, escolha.forcar, undefined, 'SEM_VENCIDOS')
+                void executarRobo(escolha.robo, escolha.forcar, undefined, 'PENDENTES')
               }} className="w-full rounded-xl border-2 border-blue-200 bg-blue-50 p-4 text-left transition hover:border-blue-500 dark:border-blue-900 dark:bg-blue-950/30">
-                <span className="block font-bold text-blue-950 dark:text-blue-100">Executar somente sem lance vencido</span>
-                <span className="mt-1 block text-xs text-blue-800 dark:text-blue-200">Mantém fora do lote as cotas cuja estratégia já venceu. É a opção mais segura.</span>
+                <span className="block font-bold text-blue-950 dark:text-blue-100">Executar lances pendentes</span>
+                <span className="mt-1 block text-xs text-blue-800 dark:text-blue-200">Inclui primeiro lance, oferta alterada e lance vencido.</span>
               </button>
               <button type="button" onClick={() => {
                 const escolha = roboParaEscolherEscopo
