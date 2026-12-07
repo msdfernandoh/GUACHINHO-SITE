@@ -23,7 +23,7 @@ export async function obterExtratoCliente(db: ReturnType<typeof createAdminClien
     if (res.data.length < 500) break;
   }
   const ids = [...new Set(cotas.map((c) => c.grupo_id).filter((id): id is string => Boolean(id)))];
-  const grupos = ids.length ? await db.from("grupos_consorcio").select("id,capacidade_total").in("id", ids) : { data: [], error: null };
+  const grupos = ids.length ? await db.from("grupos_consorcio").select("id,capacidade_total,data_primeira_assembleia").in("id", ids) : { data: [], error: null };
   if (grupos.error) throw new Error(grupos.error.message);
   const limite = new Date(hoje + "T12:00:00Z");
   limite.setUTCMonth(limite.getUTCMonth() - 11, 1);
@@ -61,16 +61,20 @@ export async function obterExtratoCliente(db: ReturnType<typeof createAdminClien
     cotas: cotas.map((cota) => {
       const calculo = calcularExtratoCota(cota, hoje, mes);
       const inicio = historico === "todos" ? calculo.adesao : [calculo.adesao, inicio12].filter(Boolean).sort().at(-1)!;
-      const capacidade = grupos.data?.find(g => g.id === cota.grupo_id)?.capacidade_total ?? null;
-      const assembleias = proximidadesCota(cota, resultados, capacidade, inicio || hoje, hoje, recusas);
+      const grupo = grupos.data?.find(g => g.id === cota.grupo_id);
+      const capacidade = grupo?.capacidade_total ?? null;
+      const primeiraAssembleia = grupo?.data_primeira_assembleia ?? "";
+      const inicioCota = inicio || hoje;
+      const inicioAssembleias = primeiraAssembleia > inicioCota ? primeiraAssembleia : inicioCota;
+      const assembleias = proximidadesCota(cota, resultados, capacidade, inicioAssembleias, hoje, recusas);
       const pedrasDaCota = pedras.filter(p => p.grupo_id === cota.grupo_id &&
-        p.data_assembleia >= (inicio || hoje) &&
+        p.data_assembleia >= inicioCota &&
         (!cota.data_contemplacao || p.data_assembleia <= cota.data_contemplacao))
         .map(p => ({ data: p.data_assembleia, numero: p.numero_assembleia, pedra: p.pedra_sorteada }));
       return { id: cota.id, grupo: cota.numero_grupo, cota: cota.numero_cota, contemplada: cota.contemplada,
         ...calculo,
         assembleias,
-        sorteios: sorteiosExtrato(cota.numero_cota, assembleias, pedrasDaCota, capacidade),
+        sorteios: sorteiosExtrato(cota.numero_cota, assembleias, pedrasDaCota, capacidade, inicioAssembleias),
       };
     }),
   };

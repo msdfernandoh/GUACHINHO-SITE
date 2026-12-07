@@ -103,6 +103,7 @@ export function sorteiosExtrato(
   assembleias: { data: string; numero?: number | null }[],
   pedras: { data: string; numero?: number | null; pedra: number }[],
   capacidade: number | null,
+  inicioAssembleias = "",
 ) {
   const numero = Number(normalizarCotaContemplacao(numeroCota));
   const registros = pedras.filter(({ pedra }) =>
@@ -130,7 +131,9 @@ export function sorteiosExtrato(
       porData.get(assembleia.data) === null && diasAntes >= 0 && diasAntes <= 7;
     porData.set(corresponde ? assembleia.data : registro.data, registro.pedra);
   }
-  return [...porData.entries()].sort(([a], [b]) => b.localeCompare(a)).map(([data, pedra]) => {
+  // Uma pedra anterior ao início só aparece se estiver vinculada à data de uma assembleia válida.
+  return [...porData.entries()].filter(([data]) => data >= inicioAssembleias)
+    .sort(([a], [b]) => b.localeCompare(a)).map(([data, pedra]) => {
     const distancia = pedra !== null && numero > 0 && (!capacidade || numero <= capacidade)
       ? distanciaParaCima(pedra, numero, capacidade) : Number.NaN;
     return {

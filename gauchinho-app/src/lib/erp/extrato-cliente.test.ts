@@ -91,3 +91,22 @@ it("prioriza número da assembleia e preserva datas que não podem ser conciliad
     ["2026-09-25", null], ["2026-09-14", null], ["2026-09-12", 1028], ["2026-08-02", 1111],
   ]);
 });
+
+it("exclui as pedras anteriores à primeira assembleia dos grupos novos", () => {
+  const pedras1553 = [
+    { data: "2026-09-12", pedra: 28 }, { data: "2026-10-14", pedra: 137 },
+    { data: "2026-11-11", pedra: 476 },
+  ];
+  const realizadas1553 = [{ data: "2026-11-12", numero: 1 }];
+  expect(sorteiosExtrato("0539", realizadas1553, pedras1553, 700, "2026-11-10")).toEqual([
+    { data: "2026-11-12", pedra: 476, distancia: 63, percentual: 91 },
+  ]);
+  expect(sorteiosExtrato("0539", [], [{ data: "2026-11-11", pedra: 1376 }], 5000, "2026-12-10")).toEqual([]);
+});
+
+it("mantém a pedra apurada antes da estreia quando está vinculada à primeira assembleia", () => {
+  expect(sorteiosExtrato("0539", [{ data: "2026-12-10", numero: 1 }],
+    [{ data: "2026-12-09", pedra: 476 }], 5000, "2026-12-10")).toMatchObject([
+    { data: "2026-12-10", pedra: 476 },
+  ]);
+});

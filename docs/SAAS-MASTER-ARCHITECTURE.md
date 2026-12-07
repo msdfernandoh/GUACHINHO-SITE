@@ -1,5 +1,12 @@
 # ARQUITETURA MASTER SAAS MULTIEMPRESA — GAUCHINHO SITE
 
+### Primeira assembleia no histórico do Extrato de Clientes (07/12/2026)
+
+O histórico do extrato usa a primeira assembleia cadastrada do grupo como
+limite para resultados Newcon e pedras do ERP. Uma pedra apurada antes
+do limite só entra quando associada a uma assembleia válida. Relatório em
+`docs/relatorios-fases/EXTRATO-PRIMEIRA-ASSEMBLEIA-2026-12-07.md`.
+
 ### Datas de sorteio e assembleia no Extrato de Clientes (07/12/2026)
 
 O extrato vincula a pedra ao resultado pela numeração da assembleia ou pela
