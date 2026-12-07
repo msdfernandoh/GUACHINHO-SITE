@@ -246,7 +246,7 @@ export async function fetchCotasComLancesOperacional(filters?: {
       ofertasRes,
     ] = await Promise.all([
       vendaIds.length > 0
-        ? supabase.from("vendas").select("id, cliente_nome, cliente_cpf_cnpj, cliente_telefone, cliente_email, participante_comercial_id, cliente_id").in("id", vendaIds)
+        ? supabase.from("vendas").select("id, cliente_nome, cliente_cpf_cnpj, cliente_telefone, cliente_email, participante_comercial_id, cliente_id, status, exclusao_administrativa:snapshot_venda->exclusao_administrativa_208").in("id", vendaIds)
         : Promise.resolve({ data: [] }),
       adminIds.length > 0
         ? supabase.from("administradoras").select("id, nome").in("id", adminIds)
@@ -350,12 +350,19 @@ export async function fetchCotasComLancesOperacional(filters?: {
 
     const cotasExibidas = ocultarCopiasLegadasSemLance(cotasData, cota => {
       const snapshot = cota.snapshot_cota as Record<string, unknown> | null;
+      const venda = vendasMap.get(cota.venda_id);
       return {
         empresa: cota.empresa_id, administradora: cota.administradora_id, grupo: cota.grupo_id,
-        cliente: vendasMap.get(cota.venda_id)?.cliente_id ?? null, numero: cota.numero_cota,
+        cliente: venda?.cliente_id ?? null, numero: cota.numero_cota, codigoGrupo: cota.numero_grupo,
         origem: cota.origem_registro, contrato: snapshot?.contrato_newcon, versao: snapshot?.versao,
+        arquivadaPorVinculo: cota.status === "cancelada" && venda?.status === "cancelada" &&
+          cota.origem_registro === "IMPORTACAO_LEGADO" && snapshot?.origem === "REPASSE_PDF_CADASTRO_MINIMO" &&
+          Boolean(venda.exclusao_administrativa),
+        ativaNewcon: cota.status === "ativa" && venda?.status === "confirmada" &&
+          snapshot?.fonte_dados_racon === "NEWCON" && snapshot?.situacao_cobranca_newcon === "NORMAL",
+        copiaAtiva: cota.status === "ativa",
       };
-    }, cota => cota.status !== "ativa" || cota.contemplada || estMap.has(cota.id) ||
+    }, cota => cota.contemplada || estMap.has(cota.id) ||
       histByCota.has(cota.id) || (ofertasRes.data ?? []).some(oferta => oferta.cota_definitiva_id === cota.id));
     let allRows: CotaLanceOperacionalDTO[] = cotasExibidas.map((c) => {
       const venda = c.venda_id ? vendasMap.get(c.venda_id) : null;

@@ -18,4 +18,12 @@ describe("fichas legadas em Lances e Estratégias", () => {
     expect(ocultarCopiasLegadasSemLance([antiga, { ...confirmada, empresa: "outra" }], cota => cota, () => false)).toHaveLength(2);
     expect(ocultarCopiasLegadasSemLance([antiga, confirmada, { ...confirmada, id: "outra", contrato: "12346" }], cota => cota, () => false)).toHaveLength(3);
   });
+
+  it("exibe a cota ativa do Newcon quando a cópia do repasse foi arquivada com grupo vinculado errado", () => {
+    const repasse = { ...antiga, numero: "2018", grupo: "1463", codigoGrupo: "001453", arquivadaPorVinculo: true, copiaAtiva: false };
+    const newcon = { ...confirmada, origem: "OPERACIONAL", numero: "2018", grupo: "1453", codigoGrupo: "1453 IMÓVEL", ativaNewcon: true };
+    expect(ocultarCopiasLegadasSemLance([repasse, newcon], cota => cota, () => false)).toEqual([newcon]);
+    expect(ocultarCopiasLegadasSemLance([repasse, newcon], cota => cota, cota => cota.id === repasse.id)).toEqual([repasse, newcon]);
+    expect(ocultarCopiasLegadasSemLance([{ ...repasse, arquivadaPorVinculo: false }, newcon], cota => cota, () => false)).toHaveLength(2);
+  });
 });

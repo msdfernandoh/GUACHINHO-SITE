@@ -1,5 +1,13 @@
 # ARQUITETURA MASTER SAAS MULTIEMPRESA — GAUCHINHO SITE
 
+### Fichas arquivadas do repasse em Lances e Estratégias (07/12/2026)
+
+Lances omite o cadastro mínimo de repasse arquivado quando há uma única ficha
+ativa confirmada pelo Newcon para a mesma empresa, administradora, cliente,
+código de grupo e número de cota. O filtro também cobre vínculo legado
+inconsistente com o catálogo. Relatório em
+`docs/relatorios-fases/LANCES-COTA-1453-2018-2026-12-07.md`.
+
 ### Fichas duplicadas e marcação em Lances e Estratégias (07/12/2026)
 
 Lances exibe a ficha sincronizada quando uma cópia da importação legada,
