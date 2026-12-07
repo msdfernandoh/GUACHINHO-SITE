@@ -12,7 +12,7 @@ describe("escopo do lote de lances", () => {
     expect(primeiro).toEqual(["PRIMEIRO"]);
     expect(vencida).toEqual(["VENCIDO"]);
     expect(incluiLancePendente(primeiro, "PRIMEIROS")).toBe(true);
-    expect(incluiLancePendente(vencida, "PENDENTES")).toBe(true);
+    expect(incluiLancePendente(vencida, "PENDENTES")).toBe(false);
     expect(incluiLancePendente(vencida, "ALTERADOS")).toBe(false);
     expect(motivosLancePendente({ ...ofertada, data_vencimento: hoje }, [], hoje)).toEqual([]);
   });

@@ -70,10 +70,7 @@ const TEMPLATE_ROBO_LANCES = {
   configuracao_tarefas: {
     tipo_rotina: "FRANQUIA_LANCES_AUTOMATICOS",
     descricao: "Realiza a oferta de lance livre (lance embutido + 1,1234), lance fixo e 2º lance fixo no Newcon Web para todas as cotas ativas não contempladas da franquia (exceto clientes marcados para não executar automático), capturando os números de protocolo e sincronizando a tela de Lances do ERP.",
-    frequencias: [
-      { tipo: "MENSAL", descricao: "Oferta de lances para todas as cotas não contempladas", dia_corte: 10 },
-      { tipo: "SEMESTRAL", descricao: "Reavaliação e atualização estratégica a cada 6 meses", intervalo_meses: 6 },
-    ],
+    agendamento: { frequencia: "MANUAL", horarios: [] },
     modulo_erp_alvo: "/erp/lances",
     rotas_portal: {
       login_sso: "https://e.randonconsorcios.com.br/",

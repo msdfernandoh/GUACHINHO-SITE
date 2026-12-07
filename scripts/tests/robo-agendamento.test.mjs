@@ -33,6 +33,14 @@ test('manual, inativo e configuração inválida não disparam', () => {
 test('validação rejeita horários/dias inválidos e duplicatas', () => {
   for (const config of [tarefas('DIARIO', [{ hora: '24:00' }]), tarefas('MENSAL', [{ hora: '07:00', dia_mes: 0 }]), tarefas('SEMANAL', [{ hora: '07:00', dia_semana: 7 }]), tarefas('DIARIO', [{ hora: '07:00' }, { hora: '07:00' }])]) assert.throws(() => validarAgendamento(config.agendamento))
 })
+test('robôs de lances nascem manuais e boletos preservam as janelas legadas', () => {
+  const agora = new Date('2026-12-07T15:00:00Z')
+  const lances = { tipo_rotina: 'FRANQUIA_LANCES_AUTOMATICOS' }
+  const boletos = { tipo_rotina: 'FRANQUIA_DOWNLOAD_BOLETOS' }
+  assert.equal(proximaExecucao(lances, agora), null)
+  assert.deepEqual(planejarExecucoes([robo(lances)], [], agora), [])
+  assert.equal(planejarExecucoes([robo(boletos)], [], agora).length, 1)
+})
 test('fila e chave persistida impedem duplicação, inclusive após erro', () => {
   const r = robo(tarefas('DIARIO', [{ hora: '07:00' }, { hora: '18:00' }]))
   const agora = new Date('2026-10-27T23:00Z')

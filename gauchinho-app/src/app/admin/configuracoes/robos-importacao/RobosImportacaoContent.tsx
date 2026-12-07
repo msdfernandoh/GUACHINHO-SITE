@@ -365,7 +365,7 @@ export function RobosImportacaoContent({
     }
   }
 
-  const executarRobo = async (robo: RoboConfigOutput, forcar = false, cotasAlvoIds?: string[], modoExecucaoLances: 'SEM_VENCIDOS' | 'PENDENTES' | 'TODOS' = 'SEM_VENCIDOS') => {
+  const executarRobo = async (robo: RoboConfigOutput, forcar = false, cotasAlvoIds?: string[], modoExecucaoLances: 'SEM_VENCIDOS' | 'PENDENTES' = 'SEM_VENCIDOS') => {
     setRoboPodeForcar(null)
     setRoboEmExecucao(robo)
     setFalhasRobo([])
@@ -1149,17 +1149,8 @@ export function RobosImportacaoContent({
                 setRoboParaEscolherEscopo(null)
                 void executarRobo(escolha.robo, escolha.forcar, undefined, 'PENDENTES')
               }} className="w-full rounded-xl border-2 border-blue-200 bg-blue-50 p-4 text-left transition hover:border-blue-500 dark:border-blue-900 dark:bg-blue-950/30">
-                <span className="block font-bold text-blue-950 dark:text-blue-100">Executar lances pendentes</span>
-                <span className="mt-1 block text-xs text-blue-800 dark:text-blue-200">Inclui primeiro lance, oferta alterada e lance vencido.</span>
-              </button>
-              <button type="button" onClick={() => {
-                const escolha = roboParaEscolherEscopo
-                if (!escolha) return
-                setRoboParaEscolherEscopo(null)
-                void executarRobo(escolha.robo, escolha.forcar, undefined, 'TODOS')
-              }} className="w-full rounded-xl border-2 border-amber-200 bg-amber-50 p-4 text-left transition hover:border-amber-500 dark:border-amber-900 dark:bg-amber-950/30">
-                <span className="block font-bold text-amber-950 dark:text-amber-100">Executar todas as cotas marcadas</span>
-                <span className="mt-1 block text-xs text-amber-800 dark:text-amber-200">Inclui também estratégias com lance vencido para renovação no Newcon.</span>
+                <span className="block font-bold text-blue-950 dark:text-blue-100">Executar novos e alterados</span>
+                <span className="mt-1 block text-xs text-blue-800 dark:text-blue-200">Inclui primeiro lance e oferta alterada.</span>
               </button>
             </div>
             <button type="button" onClick={() => setRoboParaEscolherEscopo(null)} className="mt-5 w-full rounded-lg border border-zinc-200 px-4 py-2 text-sm font-semibold text-zinc-700 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200">Cancelar</button>

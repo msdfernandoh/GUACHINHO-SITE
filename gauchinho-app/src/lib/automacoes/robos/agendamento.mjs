@@ -22,6 +22,7 @@ export function obterAgendamento(tarefas = {}) {
   if (valor !== undefined) {
     try { validarAgendamento(valor); return valor } catch { return { frequencia: 'MANUAL', horarios: [] } }
   }
+  if (tarefas?.tipo_rotina === 'FRANQUIA_LANCES_AUTOMATICOS') return { frequencia: 'MANUAL', horarios: [] }
   // Compatibilidade: não muda a rotina dos robôs já cadastrados.
   return { frequencia: 'DIARIO', horarios: [{ hora: '04:00' }, { hora: '20:00' }] }
 }
@@ -69,6 +70,7 @@ export function planejarExecucoes(robos, execucoes, agora = new Date()) {
   const jobs = []
   for (const robo of robos) {
     if (!robo.ativo || execucoes.some(e => e.robo_config_id === robo.id && ['PENDENTE', 'PROCESSANDO'].includes(e.status))) continue
+    if (obterAgendamento(robo.configuracao_tarefas).frequencia === 'MANUAL') continue
     let devidas = ocorrenciasDevidas(robo.configuracao_tarefas, agora)
     const legado = robo.configuracao_tarefas?.agendamento === undefined
     if (legado) {

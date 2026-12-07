@@ -560,7 +560,7 @@ export async function fetchCotasComLancesOperacional(filters?: {
       vencidos: allRows.filter((r) => !statusNaoOperacional(r) && r.situacaoOperacional === "VENCIDO").length,
       contempladas: allRows.filter((r) => r.contemplada).length,
       lancesPendentes: {
-        total: allRows.filter(c => c.motivosPendenciaLance.length > 0).length,
+        total: allRows.filter(c => incluiLancePendente(c.motivosPendenciaLance, "PENDENTES")).length,
         primeiros: allRows.filter(c => c.motivosPendenciaLance.includes("PRIMEIRO")).length,
         alterados: allRows.filter(c => c.motivosPendenciaLance.includes("ALTERADO")).length,
       },

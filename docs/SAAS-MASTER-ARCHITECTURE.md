@@ -1,5 +1,13 @@
 # ARQUITETURA MASTER SAAS MULTIEMPRESA — GAUCHINHO SITE
 
+### Disparo manual dos lances revisados no ERP (07/12/2026)
+
+As contas operacionais de lances da Gauchinho e da Racon Sinop estão
+configuradas com agenda manual. O lote do ERP reúne primeiros lances e
+alterações reais de oferta. O vencimento isolado continua visível como
+informação para revisão e não dispara oferta. Relatório em
+`docs/relatorios-fases/LANCES-DISPARO-MANUAL-2026-12-07.md`.
+
 ### Execução de lances pendentes pelo ERP (07/12/2026)
 
 Robôs e Automações lista todas as configurações de lances da empresa,

@@ -459,7 +459,7 @@ export async function executarRoboLances({
           return incluiLancePendente(motivosLancePendente(estrategia, historicoPorCota.get(c.id) || [], dataLocal), modoLances)
         }
         if (!isManualTest && !isExecucaoDirecionada && devePularLanceVencido(estrategia, incluirLancesVencidos)) {
-          log(`[LANCE VENCIDO] Ignorando Grupo ${c.numero_grupo} / Cota ${c.numero_cota}: selecione “Executar todas” para renovar uma estratégia vencida.`)
+          log(`[LANCE VENCIDO] Grupo ${c.numero_grupo} / Cota ${c.numero_cota}: revise a estratégia antes de solicitar uma nova oferta.`)
           return false
         }
         return true

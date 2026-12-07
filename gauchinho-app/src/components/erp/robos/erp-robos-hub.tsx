@@ -139,7 +139,7 @@ export function ErpRobosHub({ empresaNome, initialRobos, initialStats, initialHi
   }
 
   function handleDispararExecucao(roboId: string, lances = false) {
-    if (lances && !window.confirm("Enviar os primeiros lances, alterados e vencidos desta conta para o Newcon?")) return;
+    if (lances && !window.confirm("Enviar os primeiros lances e lances alterados desta conta para o Newcon?")) return;
     setExecutandoRoboId(roboId);
     setMensagemErro(null);
     setMensagemSucesso(null);
@@ -357,7 +357,7 @@ export function ErpRobosHub({ empresaNome, initialRobos, initialStats, initialHi
               </div>
 
               <p className="mt-4 text-sm leading-relaxed text-slate-600">
-                Envia primeiros lances, lances alterados e renovações vencidas desta conta ao Newcon.
+                Envia primeiros lances e ofertas alteradas desta conta ao Newcon.
               </p>
 
               {/* Informações Operacionais */}
@@ -420,7 +420,7 @@ export function ErpRobosHub({ empresaNome, initialRobos, initialStats, initialHi
                   </>
                 ) : (
                   <>
-                    <Play className="h-4 w-4" /> Executar lances pendentes
+                    <Play className="h-4 w-4" /> Executar novos e alterados
                   </>
                 )}
               </button>

@@ -28,7 +28,7 @@ export function motivosLancePendente(estrategia, historico, hoje) {
 }
 
 export function incluiLancePendente(motivos, modo) {
-  return modo === 'PENDENTES' ? motivos.length > 0
+  return modo === 'PENDENTES' ? motivos.includes('PRIMEIRO') || motivos.includes('ALTERADO')
     : modo === 'PRIMEIROS' ? motivos.includes('PRIMEIRO')
     : modo === 'ALTERADOS' && motivos.includes('ALTERADO')
 }
