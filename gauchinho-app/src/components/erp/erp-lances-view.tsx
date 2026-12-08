@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { chaveGrupoFiltro, listarGruposFiltro } from "@/lib/erp/vendas-filtro-grupos";
-import { cotaTemNumeroParaLance } from "@/lib/erp/lances-painel";
+import { cotaNoFiltroLance, cotaTemNumeroParaLance, lancePendenteNoPainel, lancePodeExecutar, statusCotaNoPainel } from "@/lib/erp/lances-painel";
 import { incluiLancePendente } from "@/lib/automacoes/robos/lances-pendentes.mjs";
 import { obterHojeCuiaba } from "@/lib/erp/conta-corrente-periodos";
 import { CheckCircle2, AlertTriangle, Search, FileText, X, History, Loader2, Info, Ban, Trophy, Download, ChevronLeft, ChevronRight } from "lucide-react";
@@ -111,8 +111,7 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
     if (filtroAdministradora && r.administradora.nome !== filtroAdministradora) return false;
     if (filtroGrupo && chaveGrupoFiltro(r.grupo.id, r.grupo.codigoGrupo === "—" ? r.numeroGrupo : r.grupo.codigoGrupo) !== filtroGrupo) return false;
     if (filtroConsultor && (r.consultor.id ?? "sem-consultor") !== filtroConsultor) return false;
-    if (filtroSituacao && r.situacaoOperacional !== filtroSituacao) return false;
-    if (filtroStatusCota && r.statusCota !== filtroStatusCota) return false;
+    if (filtroStatusCota && statusCotaNoPainel(r) !== filtroStatusCota) return false;
     if (busca) {
       const term = busca.toLowerCase();
       const match =
@@ -126,11 +125,12 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
     return true;
   });
 
-  const pendentes = filteredRows.filter(cota => incluiLancePendente(cota.motivosPendenciaLance, "PENDENTES"));
-  const semNumero = pendentes.filter(cota => !cotaTemNumeroParaLance(cota.numeroCota)).length;
-  const executaveis = pendentes.flatMap(cota => cota.revisaoLance && cotaTemNumeroParaLance(cota.numeroCota)
-    ? [{ cota, revisao: cota.revisaoLance }]
-    : []);
+  const somentePendentes = filtroSituacao === "A_EXECUTAR";
+  const totalAExecutar = filteredRows.filter(lancePodeExecutar).length;
+  const cotasExibidas = filteredRows.filter(cota => cotaNoFiltroLance(cota, filtroSituacao));
+  const semNumero = (somentePendentes ? filteredRows : cotasExibidas)
+    .filter(cota => lancePendenteNoPainel(cota) && !cotaTemNumeroParaLance(cota.numeroCota)).length;
+  const executaveis = cotasExibidas.filter(lancePodeExecutar).map(cota => ({ cota, revisao: cota.revisaoLance }));
   const totalPrimeiros = executaveis.filter(({ cota }) => cota.motivosPendenciaLance.includes("PRIMEIRO")).length;
   const totalAlterados = executaveis.filter(({ cota }) => cota.motivosPendenciaLance.includes("ALTERADO")).length;
 
@@ -225,6 +225,15 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
       {erroLote && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-900">{erroLote}</p>}
       {podeSolicitarNovaOferta && (
         <section className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
+          <button
+            type="button"
+            aria-pressed={somentePendentes}
+            aria-controls="lances-tabela"
+            onClick={() => setFiltroSituacao(somentePendentes ? "" : "A_EXECUTAR")}
+            className="rounded-lg border border-blue-300 px-3 py-2 text-xs font-bold text-blue-800 aria-pressed:bg-blue-100 dark:border-blue-800 dark:text-blue-200 dark:aria-pressed:bg-blue-950"
+          >
+            A Executar ({totalAExecutar})
+          </button>
           <button type="button" disabled={isPending || executaveis.length === 0} onClick={() => executarLote("PENDENTES")} className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">
             Executar novos e alterados ({executaveis.length})
           </button>
@@ -235,7 +244,7 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
             Lances alterados ({totalAlterados})
           </button>
           <p className="basis-full text-xs text-slate-600 dark:text-slate-300">
-            {pendentes.length} pendente(s) nos filtros atuais.
+            {executaveis.length} pronta(s) para envio nos filtros atuais.
             {semNumero > 0 && <span className="ml-1 font-bold text-amber-700">{semNumero} aguardando número oficial.</span>}
           </p>
         </section>
@@ -348,6 +357,7 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
           className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
         >
           <option value="">Todas Situações de Lance</option>
+          <option value="A_EXECUTAR">A Executar ({totalAExecutar})</option>
           <option value="SEM_ESTRATEGIA">Sem Estratégia</option>
           <option value="ATIVO">Lance Ativo</option>
           <option value="VENCENDO">Vencendo (&lt;= 30 dias)</option>
@@ -378,7 +388,7 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
       ─────────────────────────────────────────────────────────── */}
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs dark:border-slate-800 dark:bg-slate-900">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
+          <table id="lances-tabela" className="w-full text-left text-xs">
             <thead className="border-b border-slate-100 bg-slate-50 text-[11px] font-black uppercase text-slate-500 dark:border-slate-800 dark:bg-slate-850">
               <tr>
                 <th className="px-4 py-3">Cliente / Consultor</th>
@@ -394,14 +404,16 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {filteredRows.length === 0 ? (
+              {cotasExibidas.length === 0 ? (
                 <tr>
                   <td colSpan={10} className="px-4 py-8 text-center text-slate-500">
-                    Nenhuma cota encontrada com os filtros selecionados.
+                    {somentePendentes
+                      ? "Nenhuma cota pronta para executar com os filtros selecionados."
+                      : "Nenhuma cota encontrada com os filtros selecionados."}
                   </td>
                 </tr>
               ) : (
-                filteredRows.map((cota) => {
+                cotasExibidas.map((cota) => {
                   const est = cota.estrategia;
                   return (
                     <tr
@@ -430,6 +442,11 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
                           {cota.administradora.nome} • {cota.numeroGrupo} / {cota.numeroCota || "S/N"}
                         </span>
                         <span className="text-[10px] text-slate-400 block">{cota.grupo.tipoNome}</span>
+                        {somentePendentes && (
+                          <span className="mt-1 block text-[10px] font-semibold text-blue-700 dark:text-blue-300">
+                            {cota.motivosPendenciaLance.includes("ALTERADO") ? "Lance alterado" : "Primeiro lance"}
+                          </span>
+                        )}
                       </td>
 
                       <td className="px-4 py-3 font-mono font-bold text-slate-900 dark:text-white">

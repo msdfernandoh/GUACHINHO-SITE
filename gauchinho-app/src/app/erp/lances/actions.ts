@@ -12,7 +12,7 @@ import { valorCreditoPorCota } from "@/lib/erp/valor-credito-cota";
 import { registrarStatusOperacionalCota } from "@/lib/erp/status-operacional-cota";
 import { ocultarCopiasLegadasSemLance } from "@/lib/erp/cotas-legadas-lances";
 import { incluiLancePendente, motivosLancePendente } from "@/lib/automacoes/robos/lances-pendentes.mjs";
-import { cotaTemNumeroParaLance, resumirCotasLances } from "@/lib/erp/lances-painel";
+import { cotaNoFiltroLance, cotaTemNumeroParaLance, lancePendenteNoPainel, resumirCotasLances, statusCotaNoPainel } from "@/lib/erp/lances-painel";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireErpRouteAccess } from "@/lib/erp/erp-acesso-server";
@@ -551,11 +551,11 @@ export async function fetchCotasComLancesOperacional(filters?: {
     }
 
     if (filters?.statusCota) {
-      allRows = allRows.filter((r) => r.statusCota === filters.statusCota);
+      allRows = allRows.filter((r) => statusCotaNoPainel(r) === filters.statusCota);
     }
 
     if (filters?.situacaoLance) {
-      allRows = allRows.filter((r) => r.situacaoOperacional === filters.situacaoLance);
+      allRows = allRows.filter((r) => cotaNoFiltroLance(r, filters.situacaoLance ?? ""));
     }
 
     if (filters?.consultorId) {
@@ -848,7 +848,7 @@ export async function enfileirarLancesPendentesAction(
     let semNumero = 0;
     let semRobo = 0;
     for (const cota of carteira.rows) {
-      if (!cota.revisaoLance || !incluiLancePendente(cota.motivosPendenciaLance, modo)) continue;
+      if (!cota.revisaoLance || !lancePendenteNoPainel(cota) || !incluiLancePendente(cota.motivosPendenciaLance, modo)) continue;
       if (solicitadas && (!solicitadas.has(cota.id) || alvosSolicitados?.[cota.id] !== cota.revisaoLance)) continue;
       const correspondentes = robos.filter(r => r.administradora_id === cota.administradora.id &&
         r.configuracao_tarefas?.robo_boleto_login === cota.contaOperacionalLance);

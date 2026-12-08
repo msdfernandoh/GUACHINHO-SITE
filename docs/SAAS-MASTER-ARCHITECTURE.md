@@ -1,5 +1,20 @@
 # ARQUITETURA MASTER SAAS MULTIEMPRESA — GAUCHINHO SITE
 
+### Filtro A Executar e total de cotas em Lances e Estratégias
+
+**A Executar** mostra a quantidade de cotas prontas para envio nos filtros
+ativos. O filtro de situação, os cards e a fila respeitam o status canônico,
+inclusive quando a flag de contemplação diverge da situação da estratégia.
+O card **Canceladas** integra a soma do total da carteira.
+[Relatório do ajuste](relatorios-fases/LANCES-FILTRO-A-EXECUTAR-2026-12-08.md).
+
+### Lista de lances pendentes no ERP
+
+A lista permite conferir a carteira antes de confirmar uma oferta. O painel
+indica as cotas que aguardam número oficial. O filtro **A Executar** aplica
+à tabela a lista que o operador pode enviar.
+[Relatório da lista](relatorios-fases/LANCES-LISTA-PENDENTES-ERP.md).
+
 ### Conferência do lote e dos totais em Lances e Estratégias (08/12/2026)
 
 A tela conta pendências nos filtros atuais e identifica as cotas que

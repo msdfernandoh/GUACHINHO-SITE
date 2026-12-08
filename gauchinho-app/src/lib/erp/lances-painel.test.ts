@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cotaTemNumeroParaLance, resumirCotasLances } from "./lances-painel";
+import { cotaNoFiltroLance, cotaTemNumeroParaLance, resumirCotasLances } from "./lances-painel";
 
 describe("painel de lances", () => {
   it("contabiliza toda cota uma vez, inclusive canceladas e estratégias inativas", () => {
@@ -26,5 +26,20 @@ describe("painel de lances", () => {
     for (const numero of ["0012", "12", " 12 "]) {
       expect(cotaTemNumeroParaLance(numero)).toBe(true);
     }
+  });
+
+  it("exclui contempladas e canceladas dos filtros operacionais mesmo com estratégia antiga ativa", () => {
+    const ativa = {
+      statusCota: "ativa", contemplada: false, situacaoOperacional: "ATIVO" as const,
+      numeroCota: "0159", revisaoLance: "2026-12-08T23:00:00Z", motivosPendenciaLance: ["PRIMEIRO"],
+    };
+    for (const filtro of ["ATIVO", "A_EXECUTAR"]) {
+      expect(cotaNoFiltroLance(ativa, filtro)).toBe(true);
+      expect(cotaNoFiltroLance({ ...ativa, contemplada: true }, filtro)).toBe(false);
+      expect(cotaNoFiltroLance({ ...ativa, statusCota: "contemplada" }, filtro)).toBe(false);
+      expect(cotaNoFiltroLance({ ...ativa, statusCota: "cancelada" }, filtro)).toBe(false);
+    }
+    expect(cotaNoFiltroLance({ ...ativa, numeroCota: null }, "A_EXECUTAR")).toBe(false);
+    expect(cotaNoFiltroLance({ ...ativa, motivosPendenciaLance: ["VENCIDO"] }, "A_EXECUTAR")).toBe(false);
   });
 });
