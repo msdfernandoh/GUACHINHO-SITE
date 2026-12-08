@@ -3,6 +3,8 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { chaveGrupoFiltro, listarGruposFiltro } from "@/lib/erp/vendas-filtro-grupos";
+import { cotaTemNumeroParaLance } from "@/lib/erp/lances-painel";
+import { incluiLancePendente } from "@/lib/automacoes/robos/lances-pendentes.mjs";
 import { obterHojeCuiaba } from "@/lib/erp/conta-corrente-periodos";
 import { CheckCircle2, AlertTriangle, Search, FileText, X, History, Loader2, Info, Ban, Trophy, Download, ChevronLeft, ChevronRight } from "lucide-react";
 import {
@@ -79,15 +81,17 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
   const formatarDia = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Cuiaba", year: "numeric", month: "2-digit", day: "2-digit" });
   const formatarAlteracao = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Cuiaba", dateStyle: "short", timeStyle: "short" });
   const hoje = obterHojeCuiaba();
-  const { total: totalPendentes, primeiros: totalPrimeiros, alterados: totalAlterados } =
-    stats.lancesPendentes ?? { total: 0, primeiros: 0, alterados: 0 };
 
-  function executarLote(modo: "PENDENTES" | "PRIMEIROS" | "ALTERADOS", descricao: string) {
-    if (!window.confirm(`Enviar ${descricao} da carteira da empresa para oferta no Newcon?`)) return;
+  function executarLote(modo: "PENDENTES" | "PRIMEIROS" | "ALTERADOS") {
+    const alvos = executaveis.filter(({ cota }) => incluiLancePendente(cota.motivosPendenciaLance, modo));
+    if (!alvos.length) return;
+    const lista = alvos.map(({ cota }) => `${cota.cliente.nome} · ${cota.numeroGrupo}/${cota.numeroCota}`).join("\n");
+    if (!window.confirm(`Enviar ${alvos.length} cota(s) ao Newcon?\n\n${lista}`)) return;
+    const revisoes = Object.fromEntries(alvos.map(({ cota, revisao }) => [cota.id, revisao]));
     setErroLote(null);
     setSolicitacaoStatus(null);
     startTransition(async () => {
-      const resposta = await enfileirarLancesPendentesAction(modo);
+      const resposta = await enfileirarLancesPendentesAction(modo, undefined, revisoes);
       if (!resposta.ok) {
         setErroLote(resposta.mensagem);
         return;
@@ -121,6 +125,14 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
     }
     return true;
   });
+
+  const pendentes = filteredRows.filter(cota => incluiLancePendente(cota.motivosPendenciaLance, "PENDENTES"));
+  const semNumero = pendentes.filter(cota => !cotaTemNumeroParaLance(cota.numeroCota)).length;
+  const executaveis = pendentes.flatMap(cota => cota.revisaoLance && cotaTemNumeroParaLance(cota.numeroCota)
+    ? [{ cota, revisao: cota.revisaoLance }]
+    : []);
+  const totalPrimeiros = executaveis.filter(({ cota }) => cota.motivosPendenciaLance.includes("PRIMEIRO")).length;
+  const totalAlterados = executaveis.filter(({ cota }) => cota.motivosPendenciaLance.includes("ALTERADO")).length;
 
   const handleOpenCota = (cota: CotaLanceOperacionalDTO) => {
     setActionError(null);
@@ -213,24 +225,25 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
       {erroLote && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-900">{erroLote}</p>}
       {podeSolicitarNovaOferta && (
         <section className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900">
-          <button type="button" disabled={isPending || totalPendentes === 0} onClick={() => executarLote("PENDENTES", "primeiros lances e lances alterados")} className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">
-            Executar novos e alterados ({totalPendentes})
+          <button type="button" disabled={isPending || executaveis.length === 0} onClick={() => executarLote("PENDENTES")} className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">
+            Executar novos e alterados ({executaveis.length})
           </button>
-          <button type="button" disabled={isPending || totalPrimeiros === 0} onClick={() => executarLote("PRIMEIROS", "primeiros lances")} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold disabled:opacity-50">
+          <button type="button" disabled={isPending || totalPrimeiros === 0} onClick={() => executarLote("PRIMEIROS")} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold disabled:opacity-50">
             Primeiros lances ({totalPrimeiros})
           </button>
-          <button type="button" disabled={isPending || totalAlterados === 0} onClick={() => executarLote("ALTERADOS", "lances alterados")} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold disabled:opacity-50">
+          <button type="button" disabled={isPending || totalAlterados === 0} onClick={() => executarLote("ALTERADOS")} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold disabled:opacity-50">
             Lances alterados ({totalAlterados})
           </button>
           <p className="basis-full text-xs text-slate-600 dark:text-slate-300">
-            Salve as estratégias e use o botão para enviar os lances ao Newcon. Revise os vencidos antes de pedir uma nova oferta.
+            {pendentes.length} pendente(s) nos filtros atuais.
+            {semNumero > 0 && <span className="ml-1 font-bold text-amber-700">{semNumero} aguardando número oficial.</span>}
           </p>
         </section>
       )}
       {/* ───────────────────────────────────────────────────────────
           1. CARDS DE RESUMO SUPERIOR
       ─────────────────────────────────────────────────────────── */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
           <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Total de Cotas</span>
           <p className="mt-1 text-2xl font-black text-slate-900 dark:text-white">{stats.totalCotas}</p>
@@ -244,7 +257,7 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-800/40">
-          <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider block">Sem Estratégia</span>
+          <span className="text-[11px] font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider block">Sem estratégia ativa</span>
           <p className="mt-1 text-2xl font-black text-slate-700 dark:text-slate-200">{stats.semEstrategia}</p>
           <span className="text-[10px] text-slate-500">Aguardando definição</span>
         </div>
@@ -266,6 +279,16 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
           <p className="mt-1 text-2xl font-black text-indigo-700 dark:text-indigo-300">{stats.contempladas}</p>
           <span className="text-[10px] text-indigo-600/80">Status canônico</span>
         </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+          <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">Canceladas</span>
+          <p className="mt-1 text-2xl font-black text-slate-900 dark:text-white">{stats.canceladas}</p>
+        </div>
+        {stats.outrosStatus > 0 && (
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
+            <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">Outros status</span>
+            <p className="mt-1 text-2xl font-black text-slate-900 dark:text-white">{stats.outrosStatus}</p>
+          </div>
+        )}
       </div>
 
       {/* ───────────────────────────────────────────────────────────
@@ -462,7 +485,7 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
                            <span className="text-[11px] text-slate-400 italic">Sem lance registrado</span>
                         )}
                          <span className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${est?.ativa && (est.lanceLivreAtivo || est.lanceFixoAtivo || est.segundoLanceFixoAtivo || est.lanceFidelidadeAtivo) ? (est.ultimoLanceOfertadoEm || est.protocoloLanceLivre || est.protocoloLanceFixo || est.protocoloSegundoLanceFixo || est.confirmado ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800") : "bg-slate-100 text-slate-600"}`}>
-                           Lance automático: {est?.ativa && (est.lanceLivreAtivo || est.lanceFixoAtivo || est.segundoLanceFixoAtivo || est.lanceFidelidadeAtivo) ? (est.ultimoLanceOfertadoEm || est.protocoloLanceLivre || est.protocoloLanceFixo || est.protocoloSegundoLanceFixo || est.confirmado ? "Executado" : "Aguardando robô") : "Inativo"}
+                           Lance automático: {est?.ativa && (est.lanceLivreAtivo || est.lanceFixoAtivo || est.segundoLanceFixoAtivo || est.lanceFidelidadeAtivo) ? (est.ultimoLanceOfertadoEm || est.protocoloLanceLivre || est.protocoloLanceFixo || est.protocoloSegundoLanceFixo || est.confirmado ? "Executado" : cotaTemNumeroParaLance(cota.numeroCota) ? "Aguardando robô" : "Aguardando número da cota") : "Inativo"}
                          </span>
                       </td>
 

@@ -99,20 +99,14 @@ import {
   fetchCotasComLancesOperacional,
 } from "@/app/erp/lances/actions";
 import { ErpLancesView } from "@/components/erp/erp-lances-view";
+import { resumirCotasLances } from "@/lib/erp/lances-painel";
 
 export async function ErpLancesPage({
   searchParams = Promise.resolve({}),
 }: {
   searchParams?: Promise<Record<string, string | undefined>>;
 }) {
-  let stats = {
-    totalCotas: 0,
-    comLanceAtivo: 0,
-    semEstrategia: 0,
-    vencendoTrintaDias: 0,
-    vencidos: 0,
-    contempladas: 0,
-  };
+  let stats = resumirCotasLances([]);
   let rows: any[] = [];
   let empresaId = "";
   let podeSolicitarNovaOferta = false;

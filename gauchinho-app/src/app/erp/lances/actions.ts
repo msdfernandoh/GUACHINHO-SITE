@@ -12,6 +12,7 @@ import { valorCreditoPorCota } from "@/lib/erp/valor-credito-cota";
 import { registrarStatusOperacionalCota } from "@/lib/erp/status-operacional-cota";
 import { ocultarCopiasLegadasSemLance } from "@/lib/erp/cotas-legadas-lances";
 import { incluiLancePendente, motivosLancePendente } from "@/lib/automacoes/robos/lances-pendentes.mjs";
+import { cotaTemNumeroParaLance, resumirCotasLances } from "@/lib/erp/lances-painel";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireErpRouteAccess } from "@/lib/erp/erp-acesso-server";
@@ -153,7 +154,8 @@ export type LancesDashboardStats = {
   vencendoTrintaDias: number;
   vencidos: number;
   contempladas: number;
-  lancesPendentes?: { total: number; primeiros: number; alterados: number };
+  canceladas: number;
+  outrosStatus: number;
 };
 
 export async function fetchCotasComLancesOperacional(filters?: {
@@ -171,14 +173,7 @@ export async function fetchCotasComLancesOperacional(filters?: {
 }> {
   const { empresaAtiva, usuario, allowedAccess } = await requireErpRouteAccess("lances");
   const podeSolicitarNovaOferta = allowedAccess.includes("robos");
-  const emptyStats: LancesDashboardStats = {
-    totalCotas: 0,
-    comLanceAtivo: 0,
-    semEstrategia: 0,
-    vencendoTrintaDias: 0,
-    vencidos: 0,
-    contempladas: 0,
-  };
+  const emptyStats = resumirCotasLances([]);
 
   try {
     if (!empresaAtiva?.id) {
@@ -351,9 +346,7 @@ export async function fetchCotasComLancesOperacional(filters?: {
       }
     }
 
-    const hoje = new Date();
     const hojeCuiaba = obterHojeCuiaba();
-    hoje.setHours(0, 0, 0, 0);
 
     const cotasExibidas = ocultarCopiasLegadasSemLance(cotasData, cota => {
       const snapshot = cota.snapshot_cota as Record<string, unknown> | null;
@@ -404,29 +397,13 @@ export async function fetchCotasComLancesOperacional(filters?: {
 
       if (est && est.ativa !== false) {
         if (lanceEfetivado && est.data_vencimento) {
-          try {
-            const [y, m, d] = String(est.data_vencimento).split("-").map(Number);
-            const dataVenc = new Date(y, m - 1, d);
-            const diffTime = dataVenc.getTime() - hoje.getTime();
-            diasParaVencimento = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-          } catch {
-            diasParaVencimento = null;
-          }
+          const diferenca = Date.parse(est.data_vencimento) - Date.parse(hojeCuiaba);
+          if (Number.isFinite(diferenca)) diasParaVencimento = diferenca / 86_400_000;
         }
 
-        if (est.confirmado) {
-          situacao = "CONFIRMADO";
-        } else if (diasParaVencimento !== null) {
-          if (diasParaVencimento < 0) {
-            situacao = "VENCIDO";
-          } else if (diasParaVencimento <= 30) {
-            situacao = "VENCENDO";
-          } else {
-            situacao = "ATIVO";
-          }
-        } else {
-          situacao = "ATIVO";
-        }
+        if (diasParaVencimento !== null && diasParaVencimento < 0) situacao = "VENCIDO";
+        else if (diasParaVencimento !== null && diasParaVencimento <= 30) situacao = "VENCENDO";
+        else situacao = est.confirmado ? "CONFIRMADO" : "ATIVO";
       } else if (est && est.ativa === false) {
         situacao = "INATIVO";
       }
@@ -435,7 +412,7 @@ export async function fetchCotasComLancesOperacional(filters?: {
         id: c.id,
         contaOperacionalLance: c.robo_boleto_login,
         revisaoLance: est?.updated_at ?? null,
-        motivosPendenciaLance: c.numero_cota && c.robo_boleto_login && c.status === "ativa" && !c.contemplada &&
+        motivosPendenciaLance: c.robo_boleto_login && c.status === "ativa" && !c.contemplada &&
           venda && venda.status !== "cancelada" && venda.cliente &&
           !(Array.isArray(venda.cliente) ? venda.cliente[0] : venda.cliente)?.nao_executar_lance_automatico
           ? motivosLancePendente(est, hist, hojeCuiaba) : [],
@@ -549,22 +526,7 @@ export async function fetchCotasComLancesOperacional(filters?: {
       };
     });
 
-    const statusNaoOperacional = (row: CotaLanceOperacionalDTO) =>
-      row.contemplada || ["contemplada", "cancelada"].includes(row.statusCota.toLowerCase());
-
-    const stats: LancesDashboardStats = {
-      totalCotas: allRows.length,
-      comLanceAtivo: allRows.filter((r) => !statusNaoOperacional(r) && r.estrategia?.ativa && r.situacaoOperacional !== "SEM_ESTRATEGIA").length,
-      semEstrategia: allRows.filter((r) => !statusNaoOperacional(r) && r.situacaoOperacional === "SEM_ESTRATEGIA").length,
-      vencendoTrintaDias: allRows.filter((r) => !statusNaoOperacional(r) && r.situacaoOperacional === "VENCENDO").length,
-      vencidos: allRows.filter((r) => !statusNaoOperacional(r) && r.situacaoOperacional === "VENCIDO").length,
-      contempladas: allRows.filter((r) => r.contemplada).length,
-      lancesPendentes: {
-        total: allRows.filter(c => incluiLancePendente(c.motivosPendenciaLance, "PENDENTES")).length,
-        primeiros: allRows.filter(c => c.motivosPendenciaLance.includes("PRIMEIRO")).length,
-        alterados: allRows.filter(c => c.motivosPendenciaLance.includes("ALTERADO")).length,
-      },
-    };
+    const stats = resumirCotasLances(allRows);
 
     if (filters?.busca?.trim()) {
       const term = filters.busca.trim().toLowerCase();
@@ -862,11 +824,13 @@ async function salvarEstrategiaLanceCompleta(formData: FormData) {
 export async function enfileirarLancesPendentesAction(
   modo: "PENDENTES" | "PRIMEIROS" | "ALTERADOS",
   roboId?: string,
+  alvosSolicitados?: Record<string, string>,
 ) {
   try {
     const { empresaAtiva, usuario, allowedAccess } = await requireErpRouteAccess("lances");
     if (!allowedAccess.includes("robos")) throw new ErroValidacaoLance("Sua conta não tem acesso à execução de robôs.");
     if (!["PENDENTES", "PRIMEIROS", "ALTERADOS"].includes(modo)) throw new ErroValidacaoLance("Tipo de busca inválido.");
+    if (!roboId && !alvosSolicitados) throw new ErroValidacaoLance("Selecione as cotas do lote antes de executar.");
     const admin = createAdminClient();
     const [carteira, configs] = await Promise.all([
       fetchCotasComLancesOperacional(),
@@ -880,12 +844,17 @@ export async function enfileirarLancesPendentesAction(
     if (roboId && !robos.some(r => r.id === roboId)) throw new ErroValidacaoLance("Robô de lances indisponível nesta empresa.");
     const lotes = new Map<string, string[]>();
     const revisoes = new Map<string, string>();
+    const solicitadas = alvosSolicitados ? new Set(Object.keys(alvosSolicitados)) : null;
+    let semNumero = 0;
     let semRobo = 0;
     for (const cota of carteira.rows) {
       if (!cota.revisaoLance || !incluiLancePendente(cota.motivosPendenciaLance, modo)) continue;
+      if (solicitadas && (!solicitadas.has(cota.id) || alvosSolicitados?.[cota.id] !== cota.revisaoLance)) continue;
       const correspondentes = robos.filter(r => r.administradora_id === cota.administradora.id &&
         r.configuracao_tarefas?.robo_boleto_login === cota.contaOperacionalLance);
       if (roboId && !correspondentes.some(r => r.id === roboId)) continue;
+      solicitadas?.delete(cota.id);
+      if (!cotaTemNumeroParaLance(cota.numeroCota)) { semNumero++; continue; }
       if (correspondentes.length !== 1) { semRobo++; continue; }
       const chave = correspondentes[0].id;
       const lote = lotes.get(chave) ?? [];
@@ -897,6 +866,8 @@ export async function enfileirarLancesPendentesAction(
     let encaminhadas = 0;
     const execucoes: string[] = [];
     const falhas: string[] = [];
+    if (solicitadas?.size) falhas.push("Algumas estratégias mudaram ou deixaram de estar disponíveis. Confira a lista atualizada.");
+    if (semNumero) falhas.push(`${semNumero} cota(s) aguardando número oficial para oferta.`);
     for (const robo of robos) {
       const alvos = lotes.get(robo.id)?.sort();
       if (!alvos?.length) continue;

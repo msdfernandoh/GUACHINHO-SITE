@@ -1,5 +1,14 @@
 # ARQUITETURA MASTER SAAS MULTIEMPRESA — GAUCHINHO SITE
 
+### Conferência do lote e dos totais em Lances e Estratégias (08/12/2026)
+
+A tela conta pendências nos filtros atuais e identifica as cotas que
+aguardam número oficial. Antes de enviar, o operador confere os titulares
+e as cotas. O servidor revalida os IDs, as revisões e as contas operacionais
+do lote antes de gravar a fila. Os cards classificam cada cota em um único
+estado, incluindo canceladas e estratégias inativas. A validade é calculada
+pela data de Cuiabá. Veja o [relatório de validação](relatorios-fases/LANCES-CONFERENCIA-LOTE-E-TOTAIS-2026-12-08.md).
+
 ### Disparo manual dos lances revisados no ERP (07/12/2026)
 
 As contas operacionais de lances da Gauchinho e da Racon Sinop estão
