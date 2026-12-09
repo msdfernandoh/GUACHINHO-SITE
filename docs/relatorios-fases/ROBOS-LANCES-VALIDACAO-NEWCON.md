@@ -17,3 +17,8 @@ que o limite do grupo e a estratégia permitam.
 O aviso exibido no Portal Consórcio é fechado por seu controle visível antes
 da navegação. Se o card Newcon não aparecer, a execução informa a etapa da
 falha.
+
+A execução direcionada da cota **1193/0810** confirmou lance livre e
+embutido de **22,2240%** no Newcon. O ERP gravou o protocolo **5893460** e
+vinculou o comprovante. A execução terminou com sucesso e incluiu somente
+essa cota. Os 23 testes direcionados passaram.
