@@ -177,6 +177,14 @@ export function validarLimiteLanceLivre(percentual, maximo) {
   }
 }
 
+export function calcularEmbutidoLanceLivre(oferta, embutido, tetoPortal) {
+  const embutidoValido = calcularEmbutidoValido(oferta, embutido)
+  if (Number.isFinite(tetoPortal) && tetoPortal > 0 && tetoPortal < 25 && oferta === tetoPortal && embutido >= oferta) {
+    return oferta
+  }
+  return embutidoValido
+}
+
 export async function validarModalidadeSelecionada(page, codigo, nome) {
   const selecionado = page.locator('input[type="radio"][name$="$rgLance"]:checked')
   const atual = await selecionado.count() === 1 ? await selecionado.inputValue() : null
@@ -988,9 +996,10 @@ export async function executarRoboLances({
       if (!(saldoDevedor > 0)) {
         throw new Error('Newcon não apresentou um saldo devedor positivo para a cota. Oferta não enviada.')
       }
+      const limiteEmbutidoLivre = Number(item.grupo_embutido_pct || 25)
       const embutidoLivreConfigurado = estrategiaCota?.lance_livre_embutido_percentual == null
-        ? embutidoMaximoPct
-        : Math.min(normalizarPercentualEmbutido(estrategiaCota.lance_livre_embutido_percentual), embutidoMaximoPct)
+        ? limiteEmbutidoLivre
+        : Math.min(Number(estrategiaCota.lance_livre_embutido_percentual), limiteEmbutidoLivre)
       const limiteFixo = limiteEmbutidoFixo(item.modalidades_lance, dadosTelaLance.lanceFixoPct, embutidoMaximoPct)
       const limiteSegundoFixo = limiteEmbutidoFixo(item.modalidades_lance, dadosTelaLance.segundoLanceFixoPct, embutidoMaximoPct)
       const embutidoFixoConfigurado = estrategiaCota?.lance_fixo_embutido_percentual == null
@@ -1007,7 +1016,7 @@ export async function executarRoboLances({
       const livrePctConfigurado = estrategiaCota?.lance_livre_percentual == null ? null : Number(estrategiaCota.lance_livre_percentual)
       // Valide o limite específico da cota sem alterar o percentual autorizado.
       const livrePctCalculado = livrePctConfigurado ?? calcularRegraLanceLivre(embutidoLivreConfigurado).livrePct
-      const embutidoLivrePct = calcularEmbutidoValido(livrePctCalculado, embutidoLivreConfigurado)
+      const embutidoLivrePct = calcularEmbutidoLanceLivre(livrePctCalculado, embutidoLivreConfigurado, dadosTelaLance.lanceMaximoPct)
       const deveOfertarLivre = estrategiaCota ? estrategiaCota.lance_livre_ativo === true : true
       if (deveOfertarLivre) validarLimiteLanceLivre(livrePctCalculado, dadosTelaLance.lanceMaximoPct)
       if (dryRun) {

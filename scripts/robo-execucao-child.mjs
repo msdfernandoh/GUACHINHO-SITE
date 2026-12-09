@@ -258,14 +258,24 @@ async function run() {
       await page.waitForTimeout(2000)
       const tituloAviso = page.getByText(/Nunca informe seus dados de acesso aos sistemas/i).first()
       if (await tituloAviso.isVisible()) {
-        const recipiente = tituloAviso.locator('xpath=ancestor::*[self::section or self::article or self::div][.//button or .//*[@role="button"]][1]')
+        const recipiente = tituloAviso.locator('xpath=ancestor::*[self::section or self::article or self::div][contains(., "Rede de Vendas") or contains(., "Central de Relacionamento")][1]')
         const fecharAviso = recipiente.locator([
           'button[aria-label*="fechar" i]', 'button[aria-label*="close" i]',
           'button[title*="fechar" i]', 'button[title*="close" i]',
           'button:has-text("×")', 'button:has-text("✕")', 'button:has-text("Fechar")',
           'button:has-text("Entendi")', 'button:has(svg)', '[role="button"]:has(svg)',
+          '[class*="close" i]', '[aria-label*="fechar" i]', '[aria-label*="close" i]',
         ].join(', ')).first()
-        await fecharAviso.click({ timeout: 5000 })
+        if (await fecharAviso.isVisible()) {
+          await fecharAviso.click({ timeout: 5000 })
+        } else {
+          const painel = await recipiente.boundingBox()
+          if (!painel || painel.width < 240 || painel.height < 120 || painel.width > 760) {
+            throw new Error('Aviso de segurança visível, mas o controle de fechamento não foi localizado.')
+          }
+          // Layout legado do aviso: ícone × sem semântica no canto superior direito.
+          await page.mouse.click(painel.x + painel.width - 36, painel.y + 43)
+        }
         await tituloAviso.waitFor({ state: 'hidden', timeout: 5000 })
         log('Aviso de segurança fechado.')
       } else {

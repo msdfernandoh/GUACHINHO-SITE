@@ -9,6 +9,7 @@ import {
   devePularLanceVencido,
   validarLimiteLanceLivre,
   validarModalidadeSelecionada,
+  calcularEmbutidoLanceLivre,
 } from "../../../../scripts/robo-lances-service.mjs";
 
 describe("Robô de Oferta de Lances - Regras de Lance e Extração de Protocolos", () => {
@@ -16,6 +17,14 @@ describe("Robô de Oferta de Lances - Regras de Lance e Extração de Protocolos
     expect(() => validarLimiteLanceLivre(32.2248, 31.6692)).toThrow("máximo de 31,6692%");
     expect(() => validarLimiteLanceLivre(22.7796, 22.224)).toThrow("máximo de 22,2240%");
     expect(() => validarLimiteLanceLivre(31.6692, 31.6692)).not.toThrow();
+  });
+
+  it("mantém as casas decimais do embutido quando o livre está no teto abaixo de 25%", () => {
+    expect(calcularEmbutidoLanceLivre(22.224, 25, 22.224)).toBe(22.224);
+    expect(calcularEmbutidoLanceLivre(22.224, 22.224, 22.224)).toBe(22.224);
+    expect(calcularEmbutidoLanceLivre(22.224, 20, 22.224)).toBe(20);
+    expect(calcularEmbutidoLanceLivre(21.224, 25, 22.224)).toBe(21);
+    expect(calcularEmbutidoLanceLivre(31.6692, 25, 31.6692)).toBe(25);
   });
 
   it("interrompe a confirmação do segundo fixo se o Newcon voltou para lance livre", async () => {
