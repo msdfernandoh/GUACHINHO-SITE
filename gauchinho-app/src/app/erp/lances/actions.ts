@@ -5,7 +5,7 @@ import { unstable_rethrow } from "next/navigation";
 import { classificarModalidadesLanceGrupo } from "@/lib/erp/modalidades-lance-grupo";
 import { obterHojeCuiaba } from "@/lib/erp/conta-corrente-periodos";
 import { createHash } from "node:crypto";
-import { lerTetoLanceLivreNewcon, sugerirTetoLanceLivre } from "@/lib/erp/teto-lance-livre";
+import { embutidoAoUsarTetoNewcon, lerTetoLanceLivreNewcon, sugerirTetoLanceLivre } from "@/lib/erp/teto-lance-livre";
 import { carregarResultados } from "@/lib/erp/assembleias-resumo";
 import { indicadoresContemplacoes, normalizarCotaContemplacao, type ResultadoAssembleia } from "@/lib/erp/contemplacoes";
 import { valorCreditoPorCota } from "@/lib/erp/valor-credito-cota";
@@ -725,7 +725,7 @@ async function salvarEstrategiaLanceCompleta(formData: FormData) {
   // Só usa automaticamente o teto quando o operador marca essa opção.
   const lanceLivrePercentualEfetivo = lanceLivreAtivo && lanceLivreUsarMaximo && maxLanceLivre ? maxLanceLivre : lanceLivrePercentual;
   const lanceLivreEmbutidoPercentualEfetivo = lanceLivreAtivo && lanceLivreUsarMaximo && maxLanceLivre && maxEmbutidoLivre > 0
-    ? Math.min(maxEmbutidoLivre, maxLanceLivre)
+    ? embutidoAoUsarTetoNewcon(maxLanceLivre, maxEmbutidoLivre)
     : lanceLivreEmbutidoPercentual;
 
   const snapshotCota = cota.snapshot_cota && typeof cota.snapshot_cota === "object" ? (cota.snapshot_cota as Record<string, unknown>) : null;

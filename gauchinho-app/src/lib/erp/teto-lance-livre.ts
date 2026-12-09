@@ -11,6 +11,11 @@ export function lerTetoLanceLivreNewcon(snapshot: unknown, hoje: string) {
     : null;
 }
 
+export function embutidoAoUsarTetoNewcon(teto: number, limiteEmbutido: number) {
+  const embutido = Math.min(teto, limiteEmbutido);
+  return teto < 25 && embutido === teto ? embutido : Math.floor(embutido);
+}
+
 /** Grupos a partir de 45% do prazo podem ter um teto sugerido pelo histórico. */
 export function sugerirTetoLanceLivre(ultima: ResultadoAssembleia | undefined, prazoTotal: number) {
   if (!ultima || !Number.isFinite(prazoTotal) || prazoTotal <= 0 || ultima.assembleia_numero / prazoTotal < 0.45) {

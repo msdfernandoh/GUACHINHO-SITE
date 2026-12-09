@@ -6,6 +6,7 @@ import { chaveGrupoFiltro, listarGruposFiltro } from "@/lib/erp/vendas-filtro-gr
 import { cotaNoFiltroLance, cotaTemNumeroParaLance, lancePendenteNoPainel, lancePodeExecutar, statusCotaNoPainel } from "@/lib/erp/lances-painel";
 import { incluiLancePendente } from "@/lib/automacoes/robos/lances-pendentes.mjs";
 import { obterHojeCuiaba } from "@/lib/erp/conta-corrente-periodos";
+import { embutidoAoUsarTetoNewcon } from "@/lib/erp/teto-lance-livre";
 import { CheckCircle2, AlertTriangle, Search, FileText, X, History, Loader2, Info, Ban, Trophy, Download, ChevronLeft, ChevronRight } from "lucide-react";
 import {
   enfileirarLancesPendentesAction,
@@ -209,12 +210,12 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
   const valorTetoLivre = selectedCota?.grupo.lanceLivreMaximoPercentual && selectedCota.saldoDevedor > 0
     ? (selectedCota.saldoDevedor * selectedCota.grupo.lanceLivreMaximoPercentual) / 100
     : 0;
-  const embutidoNoTeto = Math.min(maxEmbutidoLivre, selectedCota?.grupo.lanceLivreMaximoPercentual ?? 0);
+  const embutidoNoTeto = embutidoAoUsarTetoNewcon(selectedCota?.grupo.lanceLivreMaximoPercentual ?? 0, maxEmbutidoLivre);
   const valorEmbutidoMaximo = selectedCota && embutidoNoTeto > 0
     ? (selectedCota.saldoDevedor * embutidoNoTeto) / 100
     : 0;
   const percentualRecursoProprioTeto = selectedCota?.grupo.lanceLivreMaximoPercentual
-    ? Math.max(selectedCota.grupo.lanceLivreMaximoPercentual - maxEmbutidoLivre, 0)
+    ? Math.max(selectedCota.grupo.lanceLivreMaximoPercentual - embutidoNoTeto, 0)
     : 0;
   const valorRecursoProprioTeto = selectedCota && selectedCota.saldoDevedor > 0
     ? (selectedCota.saldoDevedor * percentualRecursoProprioTeto) / 100
