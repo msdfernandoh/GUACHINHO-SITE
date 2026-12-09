@@ -167,6 +167,30 @@ export function alinharFixosComPortal(estrategia, portal) {
   return resultado
 }
 
+export function validarLimiteLanceLivre(percentual, maximo) {
+  if (!Number.isFinite(percentual) || percentual <= 0) {
+    throw new Error('Percentual do Lance Livre inválido. Revise a estratégia antes da oferta.')
+  }
+  if (Number.isFinite(maximo) && maximo > 0 && percentual > maximo) {
+    const formato = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 })
+    throw new Error(`Lance Livre de ${formato.format(percentual)}% acima do máximo de ${formato.format(maximo)}% da cota no Newcon. Revise a estratégia antes da oferta.`)
+  }
+}
+
+export async function validarModalidadeSelecionada(page, codigo, nome) {
+  const selecionado = page.locator('input[type="radio"][name$="$rgLance"]:checked')
+  const atual = await selecionado.count() === 1 ? await selecionado.inputValue() : null
+  if (atual !== codigo) {
+    throw new Error(`O Newcon não manteve a modalidade ${nome} selecionada. Oferta interrompida antes da confirmação.`)
+  }
+}
+
+async function selecionarModalidadeLance(page, codigo, nome) {
+  const opcao = page.locator(`input[type="radio"][name$="$rgLance"][value="${codigo}"]`)
+  await opcao.check({ timeout: 5000 })
+  await validarModalidadeSelecionada(page, codigo, nome)
+}
+
 function dataLocalValida(valor) {
   if (!valor) return null
   const texto = String(valor).trim()
@@ -823,7 +847,9 @@ export async function executarRoboLances({
           let atual = el
           for (let nivel = 0; nivel < 3 && atual; nivel++, atual = atual.parentElement) {
             const proximo = atual.nextElementSibling
-            const valor = proximo ? (proximo.value || proximo.innerText || '').trim() : ''
+            const valor = proximo
+              ? (proximo.value || proximo.querySelector('input[type="text"]')?.value || proximo.innerText || '').trim()
+              : ''
             if (/^[\d.,]+\s*%?$/.test(valor)) return valor
           }
           return ''
@@ -868,7 +894,7 @@ export async function executarRoboLances({
       const estrategiaCota = item.estrategia ? alinharFixosComPortal(item.estrategia, dadosTelaLance) : null
       if (estrategiaCota?.modalidades_indisponiveis?.length) {
         if (!dryRun) throw new Error(`Modalidades configuradas não conferem com o Newcon: ${estrategiaCota.modalidades_indisponiveis.join(', ')}. Confira o cadastro antes da oferta.`)
-        log(`[MODALIDADE AJUSTADA] Fixo(s) ${estrategiaCota.modalidades_indisponiveis.join(', ')} não disponível(is) nesta cota no Newcon. A oferta seguirá apenas com as modalidades realmente habilitadas.`)
+        log(`[TESTE] Fixo(s) ${estrategiaCota.modalidades_indisponiveis.join(', ')} indisponível(is) nesta cota. A estratégia precisa de revisão antes do envio.`)
       }
       if (estrategiaCota) {
         dadosTelaLance.lanceFixoPct = estrategiaCota.lance_fixo_ativo
@@ -979,9 +1005,11 @@ export async function executarRoboLances({
       // Regra do Usuário:
       // "lance fixo sempre 1,1234 + que o lance embutido para todos clientes. Exemplo desse grupo 1273 cota 209: embutido maximo de 25% ai o livre 26,1234"
       const livrePctConfigurado = estrategiaCota?.lance_livre_percentual == null ? null : Number(estrategiaCota.lance_livre_percentual)
-      // Preserve o percentual autorizado na estratégia; o portal valida o limite da oferta.
+      // Valide o limite específico da cota sem alterar o percentual autorizado.
       const livrePctCalculado = livrePctConfigurado ?? calcularRegraLanceLivre(embutidoLivreConfigurado).livrePct
       const embutidoLivrePct = calcularEmbutidoValido(livrePctCalculado, embutidoLivreConfigurado)
+      const deveOfertarLivre = estrategiaCota ? estrategiaCota.lance_livre_ativo === true : true
+      if (deveOfertarLivre) validarLimiteLanceLivre(livrePctCalculado, dadosTelaLance.lanceMaximoPct)
       if (dryRun) {
         log(`[TESTE] Grupo ${item.numero_grupo} / Cota ${item.numero_cota}: tela de oferta carregada e parâmetros lidos. Nenhuma oferta confirmada.`)
         totalCotasProcessadas++
@@ -1290,16 +1318,10 @@ export async function executarRoboLances({
       // =========================================================================
       // ETAPA A: OFERTA DO LANCE LIVRE (1,1234 + embutido)
       // =========================================================================
-      const deveOfertarLivre = estrategiaCota ? estrategiaCota.lance_livre_ativo === true : true
       if (deveOfertarLivre && !compLivre) {
       log(`--- Ofertando LANCE LIVRE: ${strLivrePct}% (Embutido: ${strEmbutidoPct}%) ---`)
 
-      // 1. Seleciona Radio "Livre" (ctl00_Conteudo_rgLance_0)
-      const rdoLivre = page.locator('#ctl00_Conteudo_rgLance_0, label[for="ctl00_Conteudo_rgLance_0"], label:text-is("Livre")').first()
-      if (await rdoLivre.isVisible({ timeout: 3000 }).catch(() => false)) {
-        await rdoLivre.click({ force: true }).catch(() => {})
-        await page.waitForTimeout(400)
-      }
+      await selecionarModalidadeLance(page, 'LL', 'Lance Livre')
 
       // 2. Seleciona Radio "Reduzir Parcela" (ctl00_Conteudo_rblFormasLance_1)
       const rdoReduzirParcela = page.locator('#ctl00_Conteudo_rblFormasLance_1, label[for="ctl00_Conteudo_rblFormasLance_1"], label:has-text("Reduzir Parcela")').first()
@@ -1347,6 +1369,7 @@ export async function executarRoboLances({
       ultimoProtocoloCapturado = null
       const btnConfirmar = page.locator('#ctl00_Conteudo_btnConfirma, input[value="Confirmar"]').first()
       await btnConfirmar.scrollIntoViewIfNeeded().catch(() => {})
+      await validarModalidadeSelecionada(page, 'LL', 'Lance Livre')
       await btnConfirmar.click({ force: true })
       await page.waitForTimeout(4000)
 
@@ -1389,13 +1412,7 @@ export async function executarRoboLances({
 
         log(`--- Ofertando LANCE FIXO: ${strFixoPct}% (Embutido: ${strEmbFixoPct}%) ---`)
 
-        // 1. Seleciona Radio "Fixo" (ctl00_Conteudo_rgLance_1, value LF)
-        const rdoFixo = page.locator('#ctl00_Conteudo_rgLance_1, label[for="ctl00_Conteudo_rgLance_1"], label:text-is("Fixo")').first()
-        if (await rdoFixo.isVisible({ timeout: 4000 }).catch(() => false)) {
-          await rdoFixo.click({ force: true }).catch(() => {})
-          await page.locator('#ctl00_Conteudo_rgLance_1').check({ force: true }).catch(() => {})
-          await page.waitForTimeout(1800)
-        }
+        await selecionarModalidadeLance(page, 'LF', 'Lance Fixo')
 
         // 2. Opção Reduzir Parcela
         const rdoReduzirFixo = page.locator('#ctl00_Conteudo_rblFormasLance_1, label[for="ctl00_Conteudo_rblFormasLance_1"], label:has-text("Reduzir Parcela")').first()
@@ -1451,6 +1468,7 @@ export async function executarRoboLances({
         ultimoProtocoloCapturado = null
         const btnConfirmarFixo = page.locator('#ctl00_Conteudo_btnConfirma, input[value="Confirmar"]').first()
         await btnConfirmarFixo.scrollIntoViewIfNeeded().catch(() => {})
+        await validarModalidadeSelecionada(page, 'LF', 'Lance Fixo')
         await btnConfirmarFixo.click({ force: true })
         await page.waitForTimeout(4000)
 
@@ -1487,61 +1505,57 @@ export async function executarRoboLances({
 
         log(`--- Ofertando 2º LANCE FIXO: ${strFixo2Pct}% (Embutido: ${strEmbFixo2Pct}%) ---`)
 
-        const rdo2Fixo = page.locator('#ctl00_Conteudo_rgLance_2, label[for="ctl00_Conteudo_rgLance_2"], label:has-text("2º Fixo")').first()
-        if (await rdo2Fixo.isVisible({ timeout: 4000 }).catch(() => false)) {
-          await rdo2Fixo.click({ force: true }).catch(() => {})
-          await page.locator('#ctl00_Conteudo_rgLance_2').check({ force: true }).catch(() => {})
-          await page.waitForTimeout(1800)
+        await selecionarModalidadeLance(page, 'LS', '2º Lance Fixo')
 
-          const rdoReduzir2Fixo = page.locator('#ctl00_Conteudo_rblFormasLance_1, label[for="ctl00_Conteudo_rblFormasLance_1"], label:has-text("Reduzir Parcela")').first()
-          if (await rdoReduzir2Fixo.isVisible({ timeout: 3000 }).catch(() => false)) {
-            await rdoReduzir2Fixo.click({ force: true }).catch(() => {})
-            await page.waitForTimeout(400)
-          }
-
-          const selectTipo2Fixo = page.locator('#ctl00_Conteudo_rblTipoOferta, select[name*="rblTipoOferta"]').first()
-          if (await selectTipo2Fixo.isVisible({ timeout: 3000 }).catch(() => false) && await selectTipo2Fixo.isEnabled()) {
-            await selectTipo2Fixo.selectOption('%').catch(() => selectTipo2Fixo.selectOption({ label: 'Percentual' }))
-            await page.waitForTimeout(400)
-          }
-
-          await preencherCampoComMascara('#ctl00_Conteudo_edtOferta', strFixo2Pct)
-          await validarPercentualOferta(fixo2Pct, '2º Fixo')
-
-          const selectEmb2Fixo = page.locator('#ctl00_Conteudo_cbxLanceEmbutido, select[name*="cbxLanceEmbutido"]').first()
-          if (await selectEmb2Fixo.isVisible({ timeout: 3000 }).catch(() => false) && await selectEmb2Fixo.isEnabled()) {
-            await selectEmb2Fixo.selectOption('%').catch(() => selectEmb2Fixo.selectOption({ label: 'Percentual' }))
-            await page.waitForTimeout(400)
-          }
-
-          await preencherCampoComMascara('#ctl00_Conteudo_edtEmbutido', strEmbFixo2Pct)
-          await validarPercentualCampo('#ctl00_Conteudo_edtEmbutido', embFixo2Pct, 'embutido do 2º Lance Fixo')
-
-          const chkRepetir2Fixo = page.locator('#ctl00_Conteudo_chkLanceLivre, input[name*="chkLanceLivre"], label:has-text("Repetir")').first()
-          if (await chkRepetir2Fixo.isVisible({ timeout: 3000 }).catch(() => false)) {
-            const isChk2 = await chkRepetir2Fixo.isChecked().catch(() => false)
-            if (!isChk2) {
-              await chkRepetir2Fixo.click({ force: true }).catch(() => {})
-            }
-            await page.waitForTimeout(400)
-          }
-
-          log('Clicando em [Confirmar] para o 2º Lance Fixo...')
-          ultimoProtocoloCapturado = null
-          const btnConfirmar2Fixo = page.locator('#ctl00_Conteudo_btnConfirma, input[value="Confirmar"]').first()
-          await btnConfirmar2Fixo.scrollIntoViewIfNeeded().catch(() => {})
-          await btnConfirmar2Fixo.click({ force: true })
-          await page.waitForTimeout(4000)
-
-          if (erroLancePortal) throw new Error(`Newcon rejeitou o 2º Lance Fixo: ${erroLancePortal}`)
-
-          protocoloSegundoFixo = ultimoProtocoloCapturado
-          log(`Protocolo do 2º Lance Fixo capturado: ${protocoloSegundoFixo || 'Confirmado via Web'}`)
-
-          compSegundoFixo = await voltarDoRelatorio('SEGUNDO_FIXO', protocoloSegundoFixo, fixo2Pct, embFixo2Pct)
-          protocoloSegundoFixo = compSegundoFixo.protocolo
-          totalLancesOfertados++
+        const rdoReduzir2Fixo = page.locator('#ctl00_Conteudo_rblFormasLance_1, label[for="ctl00_Conteudo_rblFormasLance_1"], label:has-text("Reduzir Parcela")').first()
+        if (await rdoReduzir2Fixo.isVisible({ timeout: 3000 }).catch(() => false)) {
+          await rdoReduzir2Fixo.click({ force: true }).catch(() => {})
+          await page.waitForTimeout(400)
         }
+
+        const selectTipo2Fixo = page.locator('#ctl00_Conteudo_rblTipoOferta, select[name*="rblTipoOferta"]').first()
+        if (await selectTipo2Fixo.isVisible({ timeout: 3000 }).catch(() => false) && await selectTipo2Fixo.isEnabled()) {
+          await selectTipo2Fixo.selectOption('%').catch(() => selectTipo2Fixo.selectOption({ label: 'Percentual' }))
+          await page.waitForTimeout(400)
+        }
+
+        await preencherCampoComMascara('#ctl00_Conteudo_edtOferta', strFixo2Pct)
+        await validarPercentualOferta(fixo2Pct, '2º Fixo')
+
+        const selectEmb2Fixo = page.locator('#ctl00_Conteudo_cbxLanceEmbutido, select[name*="cbxLanceEmbutido"]').first()
+        if (await selectEmb2Fixo.isVisible({ timeout: 3000 }).catch(() => false) && await selectEmb2Fixo.isEnabled()) {
+          await selectEmb2Fixo.selectOption('%').catch(() => selectEmb2Fixo.selectOption({ label: 'Percentual' }))
+          await page.waitForTimeout(400)
+        }
+
+        await preencherCampoComMascara('#ctl00_Conteudo_edtEmbutido', strEmbFixo2Pct)
+        await validarPercentualCampo('#ctl00_Conteudo_edtEmbutido', embFixo2Pct, 'embutido do 2º Lance Fixo')
+
+        const chkRepetir2Fixo = page.locator('#ctl00_Conteudo_chkLanceLivre, input[name*="chkLanceLivre"], label:has-text("Repetir")').first()
+        if (await chkRepetir2Fixo.isVisible({ timeout: 3000 }).catch(() => false)) {
+          const isChk2 = await chkRepetir2Fixo.isChecked().catch(() => false)
+          if (!isChk2) {
+            await chkRepetir2Fixo.click({ force: true }).catch(() => {})
+          }
+          await page.waitForTimeout(400)
+        }
+
+        log('Clicando em [Confirmar] para o 2º Lance Fixo...')
+        ultimoProtocoloCapturado = null
+        const btnConfirmar2Fixo = page.locator('#ctl00_Conteudo_btnConfirma, input[value="Confirmar"]').first()
+        await btnConfirmar2Fixo.scrollIntoViewIfNeeded().catch(() => {})
+        await validarModalidadeSelecionada(page, 'LS', '2º Lance Fixo')
+        await btnConfirmar2Fixo.click({ force: true })
+        await page.waitForTimeout(4000)
+
+        if (erroLancePortal) throw new Error(`Newcon rejeitou o 2º Lance Fixo: ${erroLancePortal}`)
+
+        protocoloSegundoFixo = ultimoProtocoloCapturado
+        log(`Protocolo do 2º Lance Fixo capturado: ${protocoloSegundoFixo || 'Confirmado via Web'}`)
+
+        compSegundoFixo = await voltarDoRelatorio('SEGUNDO_FIXO', protocoloSegundoFixo, fixo2Pct, embFixo2Pct)
+        protocoloSegundoFixo = compSegundoFixo.protocolo
+        totalLancesOfertados++
       }
 
       // =========================================================================

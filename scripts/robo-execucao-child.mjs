@@ -256,21 +256,26 @@ async function run() {
       // remover o DOM sem disparar os eventos da aplicação.
       log('Verificando se há modal de aviso ou comunicado na tela...')
       await page.waitForTimeout(2000)
-      const aviso = page.locator('[role="dialog"]:visible, #modal-overlay:visible, .modal:visible').last()
-      if (await aviso.isVisible({ timeout: 1500 }).catch(() => false)) {
-        const fecharAviso = aviso.locator('button:visible, input[type="button"]:visible, input[type="submit"]:visible, a:visible')
-          .filter({ hasText: /entendi|ok|fechar|continuar|prosseguir|aceitar|close|continue|got it/i })
-          .first()
-        if (await fecharAviso.isVisible({ timeout: 1500 }).catch(() => false)) {
-          await fecharAviso.click({ timeout: 5000 }).catch(() => {})
-          log('Popup de segurança confirmado/fechado.')
-        } else {
-          await page.evaluate(() => {
-            const overlay = document.getElementById('modal-overlay')
-            if (overlay) overlay.remove()
-            document.querySelectorAll('div[role="dialog"], .modal').forEach(d => d.remove())
-          }).catch(() => {})
-          log('Popup de segurança removido após não apresentar botão interativo.')
+      const tituloAviso = page.getByText(/Nunca informe seus dados de acesso aos sistemas/i).first()
+      if (await tituloAviso.isVisible()) {
+        const recipiente = tituloAviso.locator('xpath=ancestor::*[self::section or self::article or self::div][.//button or .//*[@role="button"]][1]')
+        const fecharAviso = recipiente.locator([
+          'button[aria-label*="fechar" i]', 'button[aria-label*="close" i]',
+          'button[title*="fechar" i]', 'button[title*="close" i]',
+          'button:has-text("×")', 'button:has-text("✕")', 'button:has-text("Fechar")',
+          'button:has-text("Entendi")', 'button:has(svg)', '[role="button"]:has(svg)',
+        ].join(', ')).first()
+        await fecharAviso.click({ timeout: 5000 })
+        await tituloAviso.waitFor({ state: 'hidden', timeout: 5000 })
+        log('Aviso de segurança fechado.')
+      } else {
+        const aviso = page.locator('[role="dialog"]:visible, #modal-overlay:visible, .modal:visible').last()
+        if (await aviso.isVisible()) {
+          const fecharAviso = aviso.getByRole('button', { name: /^(entendi|ok|fechar|continuar|prosseguir|aceitar|close|continue|got it|×|✕)$/i }).first()
+          if (await fecharAviso.isVisible()) {
+            await fecharAviso.click({ timeout: 5000 })
+            await aviso.waitFor({ state: 'hidden', timeout: 5000 })
+          }
         }
       }
       await page.waitForTimeout(800)
@@ -321,6 +326,7 @@ async function run() {
       }).catch(err => ({ found: false, erro: err.message }))
 
       log(`Coordenadas do card NEWCON: ${JSON.stringify(cardCoords)}`)
+      if (!cardCoords.found) throw new Error('O card NEWCON não apareceu no Portal Consórcio após a entrada.')
 
       let activePage
       if (cardCoords.found && cardCoords.href && cardCoords.href.startsWith('http')) {
@@ -329,8 +335,7 @@ async function run() {
         await newPage.goto(cardCoords.href, { waitUntil: 'domcontentloaded' })
         activePage = newPage
       } else {
-        const clickX = cardCoords.found && cardCoords.x > 0 ? cardCoords.x : 565
-        const clickY = cardCoords.found && cardCoords.y > 0 ? cardCoords.y : 430
+        const { x: clickX, y: clickY } = cardCoords
         log(`Disparando clique de mouse nas coordenadas (${clickX}, ${clickY})...`)
 
         const popupPromise = context.waitForEvent('page', { timeout: 15_000 }).catch(() => null)

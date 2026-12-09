@@ -7,9 +7,26 @@ import {
   calcularEmbutidoValido,
   calcularVencimentoSeisAssembleias,
   devePularLanceVencido,
+  validarLimiteLanceLivre,
+  validarModalidadeSelecionada,
 } from "../../../../scripts/robo-lances-service.mjs";
 
 describe("Robô de Oferta de Lances - Regras de Lance e Extração de Protocolos", () => {
+  it("bloqueia a configuração acima do máximo da cota e aceita o valor exato", () => {
+    expect(() => validarLimiteLanceLivre(32.2248, 31.6692)).toThrow("máximo de 31,6692%");
+    expect(() => validarLimiteLanceLivre(22.7796, 22.224)).toThrow("máximo de 22,2240%");
+    expect(() => validarLimiteLanceLivre(31.6692, 31.6692)).not.toThrow();
+  });
+
+  it("interrompe a confirmação do segundo fixo se o Newcon voltou para lance livre", async () => {
+    const paginaComModalidade = (codigo: string) => ({
+      locator: () => ({ count: async () => 1, inputValue: async () => codigo }),
+    });
+    await expect(validarModalidadeSelecionada(paginaComModalidade("LL"), "LS", "2º Lance Fixo"))
+      .rejects.toThrow("Oferta interrompida antes da confirmação");
+    await expect(validarModalidadeSelecionada(paginaComModalidade("LS"), "LS", "2º Lance Fixo"))
+      .resolves.toBeUndefined();
+  });
   it("seleciona o segundo fixo para uma estratégia de 25% quando o primeiro é 40%", () => {
     const estrategia = { lance_fixo_ativo: true, lance_fixo_percentual: 25, lance_fixo_embutido_percentual: 25 };
     const alinhada = alinharFixosComPortal(estrategia, { lanceFixoPct: 40, segundoLanceFixoPct: 25 });

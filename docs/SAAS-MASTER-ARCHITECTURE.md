@@ -1,5 +1,12 @@
 # ARQUITETURA MASTER SAAS MULTIEMPRESA — GAUCHINHO SITE
 
+### Validação de modalidade e limite no robô de lances
+
+O robô confere a modalidade selecionada no formulário Newcon antes de confirmar
+a oferta. O limite de lance livre é lido da cota e uma oferta acima dele exige
+revisão da estratégia. A navegação fecha o aviso do portal pelo controle visível.
+[Relatório da correção](relatorios-fases/ROBOS-LANCES-VALIDACAO-NEWCON.md).
+
 ### Filtro A Executar e total de cotas em Lances e Estratégias
 
 **A Executar** mostra a quantidade de cotas prontas para envio nos filtros
