@@ -884,6 +884,7 @@ export async function executarRoboLances({
         const bemTexto = bemInput ? (bemInput.value || bemInput.innerText || '') : ''
 
         return {
+          identificacaoCota: (document.body?.innerText || '').match(/\bCota:\s*(\d{4,6})\s+(\d{1,4})-\d{2}\b/i)?.slice(1) ?? null,
           // Não presumir 25%: alguns grupos possuem somente Lance Livre.
           // Inventar esse valor fazia o robô tentar uma modalidade inexistente
           // e classificava a cota inteira como falha.
@@ -965,12 +966,23 @@ export async function executarRoboLances({
       const valorBemRacon = parseValorMonetario(dadosTelaLance.valorBem)
       const creditoContratado = valorBemRacon || Number(item.valor_credito) || null
 
+      const [grupoPortal, cotaPortal] = dadosTelaLance.identificacaoCota ?? []
+      const dataAssembleiaPortal = dadosTelaLance.dataAssembleia
+        ?.split('/').reverse().map(parte => parte.padStart(2, '0')).join('-')
+      const percentualMaximo = dadosTelaLance.lanceMaximoPct
+      const tetoNewcon = Number(grupoPortal) === Number(String(item.numero_grupo).match(/\d+/)?.[0]) &&
+        Number(cotaPortal) === Number(item.numero_cota) &&
+        dataAssembleiaPortal && Number.isFinite(percentualMaximo) && percentualMaximo > 0 && percentualMaximo <= 100
+        ? { percentual: percentualMaximo, assembleia: dataAssembleiaPortal }
+        : null
+
       if (!dryRun && item.cota_definitiva_id && (saldoDevedor > 0 || valorBemRacon > 0)) {
         const snapshotAtual = item.snapshot_cota && typeof item.snapshot_cota === 'object' ? item.snapshot_cota : {}
         const snapshotRacon = {
           ...snapshotAtual,
           ...(saldoDevedor > 0 ? { saldo_devedor: Number(saldoDevedor.toFixed(2)) } : {}),
           ...(valorBemRacon > 0 ? { valor_bem_racon: Number(valorBemRacon.toFixed(2)) } : {}),
+          ...(tetoNewcon ? { lance_livre_newcon: tetoNewcon } : {}),
           fonte_dados_racon: 'NEWCON',
           dados_racon_atualizados_em: new Date().toISOString(),
         }

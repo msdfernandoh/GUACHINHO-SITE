@@ -1,5 +1,11 @@
 # ARQUITETURA MASTER SAAS MULTIEMPRESA — GAUCHINHO SITE
 
+### Teto de lance livre por cota
+
+O formulário usa o teto lido no Newcon para a cota até a data da assembleia.
+O percentual histórico do grupo é apresentado como referência. Veja o
+[relatório do teto por cota](relatorios-fases/LANCES-TETO-NEWCON-POR-COTA.md).
+
 ### Validação de modalidade e limite no robô de lances
 
 O robô confere a modalidade selecionada no formulário Newcon antes de confirmar

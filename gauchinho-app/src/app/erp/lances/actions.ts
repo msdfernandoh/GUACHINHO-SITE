@@ -5,7 +5,7 @@ import { unstable_rethrow } from "next/navigation";
 import { classificarModalidadesLanceGrupo } from "@/lib/erp/modalidades-lance-grupo";
 import { obterHojeCuiaba } from "@/lib/erp/conta-corrente-periodos";
 import { createHash } from "node:crypto";
-import { sugerirTetoLanceLivre } from "@/lib/erp/teto-lance-livre";
+import { lerTetoLanceLivreNewcon, sugerirTetoLanceLivre } from "@/lib/erp/teto-lance-livre";
 import { carregarResultados } from "@/lib/erp/assembleias-resumo";
 import { indicadoresContemplacoes, normalizarCotaContemplacao, type ResultadoAssembleia } from "@/lib/erp/contemplacoes";
 import { valorCreditoPorCota } from "@/lib/erp/valor-credito-cota";
@@ -54,6 +54,7 @@ export type CotaLanceOperacionalDTO = {
     mediaLanceLivre: number | null;
     ultimaAssembleia: { numero: number; data: string; cotasSorteadas: number } | null;
     lanceLivreMaximoPercentual: number | null;
+    lanceLivreReferenciaHistorica?: number | null;
     proximaAssembleiaData: string | null;
     tipoNome: string;
     modalidades: Array<{
@@ -447,7 +448,8 @@ export async function fetchCotasComLancesOperacional(filters?: {
           lanceFidelidadePermitido: modalidades.some((m) => m.tipo === "FIDELIDADE"),
           mediaLanceLivre: indicadoresPorGrupo.get(c.grupo_id)?.mediaLanceLivre ?? null,
           ultimaAssembleia: indicadoresPorGrupo.get(c.grupo_id)?.ultimaAssembleia ?? null,
-          lanceLivreMaximoPercentual: indicadoresPorGrupo.get(c.grupo_id)?.tetoSugerido ?? null,
+          lanceLivreMaximoPercentual: lerTetoLanceLivreNewcon(c.snapshot_cota, hojeCuiaba),
+          lanceLivreReferenciaHistorica: indicadoresPorGrupo.get(c.grupo_id)?.tetoSugerido ?? null,
           proximaAssembleiaData: null,
           tipoNome: tipo?.nome || "Consórcio",
           modalidades,
@@ -709,12 +711,9 @@ async function salvarEstrategiaLanceCompleta(formData: FormData) {
     throw new ErroValidacaoLance("Este grupo não possui lance fidelidade habilitado.");
   }
 
-  let maxLanceLivre: number | null = null;
-  if (lanceLivreAtivo && lanceLivreUsarMaximo) {
-    const resultados = cota.grupo_id ? await carregarResultados(adminSupabase, [cota.grupo_id]) : [];
-    const numero = Math.max(Number(grupo?.ultima_assembleia_numero) || 0, resultados[0]?.assembleia_numero ?? 0);
-    maxLanceLivre = sugerirTetoLanceLivre(resultados.find((resultado) => resultado.assembleia_numero === numero), Number(grupo?.prazo_total));
-    if (maxLanceLivre == null) throw new ErroValidacaoLance("A sugestão de teto mudou. Reabra a cota ou desmarque a opção para informar o lance.");
+  const maxLanceLivre = lerTetoLanceLivreNewcon(cota.snapshot_cota, obterHojeCuiaba());
+  if (lanceLivreAtivo && lanceLivreUsarMaximo && maxLanceLivre == null) {
+    throw new ErroValidacaoLance("O teto da cota ainda não foi confirmado pelo Newcon para uma assembleia vigente.");
   }
 
   const maxEmbutidoLivre = Math.round(Math.max(
@@ -741,6 +740,10 @@ async function salvarEstrategiaLanceCompleta(formData: FormData) {
   if (lanceLivreAtivo && lanceLivrePercentualCalculado != null &&
     (lanceLivrePercentualCalculado <= 0 || lanceLivrePercentualCalculado > 100)) {
     throw new ErroValidacaoLance("Informe um percentual de lance livre maior que zero e de até 100%.");
+  }
+  if (lanceLivreAtivo && maxLanceLivre != null && lanceLivrePercentualCalculado != null &&
+    lanceLivrePercentualCalculado > maxLanceLivre) {
+    throw new ErroValidacaoLance(`O Newcon aceita até ${maxLanceLivre.toFixed(4).replace(".", ",")}% nesta cota.`);
   }
   const lanceLivreValorEfetivo = lanceLivrePercentualCalculado && saldoDevedor > 0
     ? Number(((saldoDevedor * lanceLivrePercentualCalculado) / 100).toFixed(2))

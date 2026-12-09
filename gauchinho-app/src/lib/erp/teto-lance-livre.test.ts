@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sugerirTetoLanceLivre } from "./teto-lance-livre";
+import { lerTetoLanceLivreNewcon, sugerirTetoLanceLivre } from "./teto-lance-livre";
 
 const resultado = (numero: number, valores: number[]) => ({
   id: "a", grupo_id: "g", assembleia_numero: numero, assembleia_data: "2026-12-01", criado_em: "2026-12-02",
@@ -9,6 +9,13 @@ const resultado = (numero: number, valores: number[]) => ({
 });
 
 describe("sugestão de teto do lance livre", () => {
+  it("usa o limite individual do Newcon até o dia da assembleia", () => {
+    const snapshot = { lance_livre_newcon: { percentual: 31.6692, assembleia: "2026-12-14" } };
+    expect(lerTetoLanceLivreNewcon(snapshot, "2026-12-08")).toBe(31.6692);
+    expect(lerTetoLanceLivreNewcon(snapshot, "2026-12-14")).toBe(31.6692);
+    expect(lerTetoLanceLivreNewcon(snapshot, "2026-12-15")).toBeNull();
+    expect(lerTetoLanceLivreNewcon({ lanceLivreReferenciaHistorica: 32.2248 }, "2026-12-08")).toBeNull();
+  });
   it("ignora grupo no início e resultado com um único lance", () => {
     expect(sugerirTetoLanceLivre(resultado(1, [51.25, 51.25]), 180)).toBeNull();
     expect(sugerirTetoLanceLivre(resultado(60, [51.25]), 100)).toBeNull();

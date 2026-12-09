@@ -209,8 +209,9 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
   const valorTetoLivre = selectedCota?.grupo.lanceLivreMaximoPercentual && selectedCota.saldoDevedor > 0
     ? (selectedCota.saldoDevedor * selectedCota.grupo.lanceLivreMaximoPercentual) / 100
     : 0;
-  const valorEmbutidoMaximo = selectedCota && maxEmbutidoLivre > 0
-    ? (selectedCota.saldoDevedor * maxEmbutidoLivre) / 100
+  const embutidoNoTeto = Math.min(maxEmbutidoLivre, selectedCota?.grupo.lanceLivreMaximoPercentual ?? 0);
+  const valorEmbutidoMaximo = selectedCota && embutidoNoTeto > 0
+    ? (selectedCota.saldoDevedor * embutidoNoTeto) / 100
     : 0;
   const percentualRecursoProprioTeto = selectedCota?.grupo.lanceLivreMaximoPercentual
     ? Math.max(selectedCota.grupo.lanceLivreMaximoPercentual - maxEmbutidoLivre, 0)
@@ -1117,9 +1118,9 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
                   </label>
                   {formLivre && (
                     <div className="space-y-1.5 pl-6">
-                      {selectedCota.grupo.lanceLivreMaximoPercentual && (
+                      {selectedCota.grupo.lanceLivreMaximoPercentual ? (
                         <div className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-[11px] text-amber-900">
-                          <div className="font-black">Sugestão de teto pelo histórico da última assembleia</div>
+                          <div className="font-black">Teto da cota confirmado pelo Newcon</div>
                           <div className="mt-0.5 font-mono">
                             {selectedCota.grupo.lanceLivreMaximoPercentual.toFixed(4)}% = {valorTetoLivre.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
                           </div>
@@ -1127,7 +1128,7 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
                             Recurso próprio: {percentualRecursoProprioTeto.toFixed(4)}% = {valorRecursoProprioTeto.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
                           </div>
                           <div className="text-[10px]">
-                            Embutido máximo: {maxEmbutidoLivre}% = {valorEmbutidoMaximo.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
+                            Embutido para este teto: {embutidoNoTeto.toLocaleString("pt-BR", { maximumFractionDigits: 4 })}% = {valorEmbutidoMaximo.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}
                           </div>
                           <label className="mt-2 flex items-center gap-2 font-bold">
                             <input
@@ -1137,9 +1138,15 @@ export function ErpLancesView({ initialStats, initialRows, podeSolicitarNovaOfer
                               onChange={(e) => setFormLivreUsarMaximo(e.target.checked)}
                               className="h-4 w-4 rounded text-blue-600"
                             />
-                            Usar teto sugerido e embutido máximo ({maxEmbutidoLivre}%)
+                            Usar o teto do Newcon e o embutido permitido
                           </label>
                         </div>
+                      ) : (
+                        <p className="text-[11px] text-slate-500">
+                          Teto da cota ainda não conferido no Newcon.
+                          {selectedCota.grupo.lanceLivreReferenciaHistorica != null &&
+                            ` Referência histórica: ${selectedCota.grupo.lanceLivreReferenciaHistorica.toFixed(4).replace(".", ",")}%.`}
+                        </p>
                       )}
                       <div className="grid grid-cols-2 gap-2">
                         <div>

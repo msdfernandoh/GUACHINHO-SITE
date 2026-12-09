@@ -268,9 +268,21 @@ async function run() {
         ].join(', ')).first()
         if (await fecharAviso.isVisible()) {
           await fecharAviso.click({ timeout: 5000 })
-        } else {
-          const painel = await recipiente.boundingBox()
-          if (!painel || painel.width < 240 || painel.height < 120 || painel.width > 760) {
+        }
+        if (await tituloAviso.isVisible()) {
+          const painel = await tituloAviso.evaluate(titulo => {
+            const paineis = []
+            for (let el = titulo.parentElement; el; el = el.parentElement) {
+              const { left, top, width, height } = el.getBoundingClientRect()
+              if (width >= 300 && width <= 760 && height >= 230 && height <= 700 &&
+                Math.abs(left + width / 2 - window.innerWidth / 2) < 35 &&
+                Math.abs(top + height / 2 - window.innerHeight / 2) < 70) {
+                paineis.push({ x: left, y: top, width, height })
+              }
+            }
+            return paineis.sort((a, b) => b.width * b.height - a.width * a.height)[0] ?? null
+          })
+          if (!painel) {
             throw new Error('Aviso de segurança visível, mas o controle de fechamento não foi localizado.')
           }
           // Layout legado do aviso: ícone × sem semântica no canto superior direito.
