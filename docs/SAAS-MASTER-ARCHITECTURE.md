@@ -1,5 +1,11 @@
 # ARQUITETURA MASTER SAAS MULTIEMPRESA — GAUCHINHO SITE
 
+### Fonte dos cards de Vendas e Cotas
+
+Os valores dos cinco cards são dimensionados pela largura de cada card.
+A grade se adapta ao espaço disponível, e os valores preservam a formatação
+em reais. [Relatório do ajuste](relatorios-fases/VENDAS-CARDS-RESPONSIVOS-2026-12-08.md).
+
 ### Teto de lance livre por cota
 
 O formulário usa o teto lido no Newcon para a cota até a data da assembleia.

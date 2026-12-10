@@ -1316,14 +1316,23 @@ export function ErpVendasHubView({
         </div>
       </div>
 
-{abaAtiva === "vendas" ? (
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">{[
-        ["Valor vendido",valorVendido,"border-blue-200 bg-blue-50 text-blue-950"],
-        ["Meta",metaPeriodo,"border-violet-200 bg-violet-50 text-violet-950"],
-        ["Falta para meta",Math.max(0,metaPeriodo-valorVendido),"border-amber-200 bg-amber-50 text-amber-950"],
-        ["Comissões geradas",comissoesGeradas,"border-emerald-200 bg-emerald-50 text-emerald-950"],
-        ["Valor para empresa",valorEmpresa,"border-cyan-200 bg-cyan-50 text-cyan-950"],
-      ].map(([titulo,valor,classe])=><div key={String(titulo)} className={`rounded-2xl border p-5 ${classe}`}><p className="text-xs font-black uppercase">{titulo}</p><p className="mt-2 text-2xl font-black">{brl(Number(valor))}</p></div>)}</section>
+      {abaAtiva === "vendas" ? (
+      <section className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-4">
+        {([
+          ["Valor vendido", valorVendido, "border-blue-200 bg-blue-50 text-blue-950"],
+          ["Meta", metaPeriodo, "border-violet-200 bg-violet-50 text-violet-950"],
+          ["Falta para meta", Math.max(0, metaPeriodo - valorVendido), "border-amber-200 bg-amber-50 text-amber-950"],
+          ["Comissões geradas", comissoesGeradas, "border-emerald-200 bg-emerald-50 text-emerald-950"],
+          ["Valor para empresa", valorEmpresa, "border-cyan-200 bg-cyan-50 text-cyan-950"],
+        ] as const).map(([titulo, valor, classe]) => (
+          <div key={titulo} className={`@container min-w-0 rounded-2xl border p-4 ${classe}`}>
+            <p className="text-xs font-black uppercase">{titulo}</p>
+            <p className="mt-2 text-[length:clamp(0.875rem,8cqi,1.5rem)] leading-tight font-black tracking-tight tabular-nums [overflow-wrap:anywhere]">
+              {brl(valor)}
+            </p>
+          </div>
+        ))}
+      </section>
       ) : (
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs dark:border-slate-800 dark:bg-slate-900">
