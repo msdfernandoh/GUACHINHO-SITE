@@ -39,7 +39,8 @@ export async function GET(request: NextRequest) {
   }
 
   const loginRedirect = request.nextUrl.clone();
-  loginRedirect.pathname = "/login";
+  loginRedirect.pathname = redirectTo.pathname === "/definir-senha" &&
+    redirectTo.searchParams.get("next") === "/app-indicador" ? "/app-indicador/login" : "/login";
   loginRedirect.search = "";
   loginRedirect.searchParams.set(
     "error",

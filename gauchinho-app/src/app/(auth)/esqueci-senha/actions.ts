@@ -13,6 +13,7 @@ export type RecuperarSenhaState = {
 export async function solicitarRecuperacaoSenhaAction(
   _prevState: RecuperarSenhaState | null,
   formData: FormData,
+  destino?: "parceiro",
 ): Promise<RecuperarSenhaState> {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
 
@@ -29,7 +30,7 @@ export async function solicitarRecuperacaoSenhaAction(
     const proto = headersList.get("x-forwarded-proto") || (host.includes("localhost") ? "http" : "https");
     const origin = `${proto}://${host}`;
     const referer = headersList.get("referer") || "";
-    const next = referer.includes("/app-indicador/")
+    const next = destino === "parceiro" || referer.includes("/app-indicador/")
       ? "/definir-senha?next=/app-indicador"
       : "/definir-senha";
     const redirectTo = `${origin}/auth/confirm?next=${encodeURIComponent(next)}`;
@@ -99,7 +100,9 @@ export async function solicitarRecuperacaoSenhaAction(
       console.error("[solicitarRecuperacaoSenha] Erro resetPasswordForEmail:", resetError);
       return {
         ok: false,
-        message: resetError.message || "Erro ao solicitar recuperação. Tente novamente mais tarde.",
+        message: resetError.status === 429
+          ? "Aguarde alguns minutos antes de pedir outro link de recuperação."
+          : "Não foi possível enviar o link de recuperação agora. Tente novamente mais tarde.",
       };
     }
 

@@ -40,9 +40,10 @@ describe("fase 243 - link público do indicador", () => {
     const page = source("src/app/app-indicador/page.tsx");
     expect(page).toContain('MICROFRANQUEADO: "Microfranqueado"');
     expect(page).toContain('GERADOR_NEGOCIOS: "Gerador de Negócios"');
-    expect(page).toContain('GERADOR_POSSIBILIDADES: "Gerador de Possibilidades"');
+    expect(page).toMatch(/GERADOR_POSSIBILIDADES:[^\n]*"Gerador de Possibilidades"/);
     expect(page).toContain("/network/${indicador.codigo_indicacao_curto}");
     expect(page).toContain('titulo="Link para novos interessados"');
+    expect(source("src/components/app-indicador/indicador-link-card.tsx")).toContain("Gerar link curto");
     expect(page).toContain('titulo="Convite do Network de Negócios"');
   });
 

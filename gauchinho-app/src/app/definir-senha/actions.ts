@@ -9,8 +9,11 @@ export type TrocaSenhaState = {
 };
 
 export async function trocarSenhaPrimeiroAcesso(senha: string): Promise<TrocaSenhaState> {
-  if (senha.length < 8) {
+  if (senha.trim().length < 8) {
     return { ok: false, message: "A senha deve ter pelo menos 8 caracteres." };
+  }
+  if (Buffer.byteLength(senha, "utf8") > 72) {
+    return { ok: false, message: "A senha é longa demais. Escolha uma senha mais curta." };
   }
 
   const supabase = await createClient();
@@ -25,7 +28,7 @@ export async function trocarSenhaPrimeiroAcesso(senha: string): Promise<TrocaSen
   const admin = createAdminClient();
   const { data: authUser, error: authUserError } = await admin.auth.admin.getUserById(user.id);
   if (authUserError || !authUser.user) {
-    return { ok: false, message: "Senha alterada, mas não foi possível concluir a liberação do acesso. Tente novamente." };
+    return { ok: false, message: "Não foi possível verificar a conta para redefinir a senha. Tente novamente." };
   }
 
   const appMetadata = {
@@ -37,6 +40,9 @@ export async function trocarSenhaPrimeiroAcesso(senha: string): Promise<TrocaSen
     app_metadata: appMetadata,
   });
   if (metadataError) {
+    if (metadataError.code === "weak_password") {
+      return { ok: false, message: "Escolha uma senha mais forte. Use letras, números e símbolos." };
+    }
     return { ok: false, message: "Não foi possível definir a nova senha. Tente novamente." };
   }
 

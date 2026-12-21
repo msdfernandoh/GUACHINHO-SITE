@@ -13,10 +13,14 @@ export default function DefinirSenhaPage() {
   const [salvando, setSalvando] = useState(false);
   const [isRecuperacao, setIsRecuperacao] = useState(false);
   const [isAlteracao, setIsAlteracao] = useState(false);
+  const [isParceiro, setIsParceiro] = useState(false);
   const [mensagem, setMensagem] = useState("Validando seu acesso...");
 
   useEffect(() => {
-    setIsAlteracao(new URLSearchParams(window.location.search).get("modo") === "alterar");
+    const params = new URLSearchParams(window.location.search);
+    const alteracao = params.get("modo") === "alterar";
+    setIsAlteracao(alteracao);
+    setIsParceiro(params.get("next") === "/app-indicador");
     const supabase = createClient();
     void supabase.auth.getSession().then(({ data }) => {
       const user = data.session?.user;
@@ -28,11 +32,13 @@ export default function DefinirSenhaPage() {
         setMensagem(
           trocaExigida
             ? "Por segurança, defina uma nova senha pessoal antes de continuar."
-            : "Digite sua nova senha para redefinir seu acesso.",
+            : alteracao ? "Digite a nova senha para sua conta." : "Digite sua nova senha para redefinir seu acesso.",
         );
       } else {
-        setMensagem("Acesso inválido ou expirado. Entre com a senha inicial ou solicite um novo link.");
+        setMensagem("Sessão inválida ou expirada. Entre novamente ou solicite um novo link.");
       }
+    }).catch(() => {
+      setMensagem("Não foi possível validar seu acesso. Entre novamente ou solicite um novo link.");
     });
   }, []);
 
@@ -48,7 +54,10 @@ export default function DefinirSenhaPage() {
     }
 
     setSalvando(true);
-    const resultado = await trocarSenhaPrimeiroAcesso(senha);
+    const resultado = await trocarSenhaPrimeiroAcesso(senha).catch(() => ({
+      ok: false,
+      message: "Não foi possível salvar a senha agora. Tente novamente.",
+    }));
     if (!resultado.ok) {
       setMensagem(resultado.message);
       setSalvando(false);
@@ -67,7 +76,7 @@ export default function DefinirSenhaPage() {
           {isAlteracao ? "Alterar minha senha" : isRecuperacao ? "Recuperação de acesso" : "Primeiro acesso"}
         </p>
         <h1 className="mt-2 text-2xl font-extrabold text-zinc-900">Crie sua nova senha</h1>
-        <p className={`mt-3 text-sm ${pronto ? "text-zinc-600" : "text-amber-700"}`}>{mensagem}</p>
+        <p role="status" className={`mt-3 text-sm ${pronto ? "text-zinc-600" : "text-amber-700"}`}>{mensagem}</p>
 
         {pronto ? (
           <form onSubmit={salvar} className="mt-6 space-y-4">
@@ -107,14 +116,14 @@ export default function DefinirSenhaPage() {
           <div className="mt-6 flex flex-col gap-2">
             <button
               type="button"
-              onClick={() => router.push("/login")}
+              onClick={() => router.push(isParceiro ? "/app-indicador/login" : "/login")}
               className="w-full rounded-lg bg-zinc-800 px-4 py-2.5 font-bold text-white hover:bg-zinc-700"
             >
               Ir para o Login
             </button>
             <button
               type="button"
-              onClick={() => router.push("/esqueci-senha")}
+              onClick={() => router.push(isParceiro ? "/app-indicador/recuperar-senha" : "/esqueci-senha")}
               className="w-full rounded-lg border border-zinc-300 px-4 py-2 text-sm font-semibold text-zinc-700 hover:bg-zinc-50"
             >
               Solicitar novo link de recuperação

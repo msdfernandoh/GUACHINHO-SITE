@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { authorizePublicIngress } from "@/lib/security/public-ingress";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 import { upsertLeadPorTelefone } from "@/lib/crm/upsert-lead";
-import { senhaInicialIndicador } from "@/lib/parceiros/acesso-indicador";
 
 const digits = (value: unknown) => String(value ?? "").replace(/\D/g, "");
 
@@ -20,6 +20,29 @@ function cpfValido(cpf: string) {
 function ocultarNome(nome: string) {
   const partes = nome.trim().split(/\s+/).filter(Boolean);
   return partes.map((p, i) => i === 0 ? p : `${p[0]?.toUpperCase() ?? ""}.`).join(" ");
+}
+
+async function iniciarSessaoParceiro(email: string, senha: string, authUserId: string) {
+  const db = await createClient();
+  const { data, error } = await db.auth.signInWithPassword({ email, password: senha });
+  return !error && data.user?.id === authUserId;
+}
+
+async function autenticarParceiroExistente(
+  admin: ReturnType<typeof createAdminClient>,
+  empresaId: string,
+  usuarioId: string | null,
+  senha: string,
+) {
+  if (!usuarioId || !senha) return false;
+  const [{ data: usuario }, { data: vinculos }] = await Promise.all([
+    admin.from("usuarios").select("auth_user_id,ativo").eq("id", usuarioId).maybeSingle(),
+    admin.from("empresa_usuarios").select("id").eq("empresa_id", empresaId)
+      .eq("usuario_id", usuarioId).eq("ativo", true).limit(1),
+  ]);
+  if (!usuario?.ativo || !usuario.auth_user_id || !vinculos?.length) return false;
+  const { data } = await admin.auth.admin.getUserById(usuario.auth_user_id);
+  return Boolean(data.user?.email && await iniciarSessaoParceiro(data.user.email, senha, usuario.auth_user_id));
 }
 
 export async function POST(request: Request) {
@@ -74,7 +97,7 @@ export async function POST(request: Request) {
     const periodoContato = String(body.periodoContato ?? "").trim();
     if (!/^[A-F0-9]{10}$/.test(codigoIndicacao)) return NextResponse.json({ error: "Link de indicação inválido." }, { status: 404 });
     if (nome.length < 3 || telefone.length < 10) return NextResponse.json({ error: "Informe nome completo e telefone com DDD." }, { status: 400 });
-    if (!['AMIGO', 'FAMILIAR', 'CLIENTE', 'OUTROS'].includes(relacao) || (relacao === 'OUTROS' && !relacaoOutro)) return NextResponse.json({ error: "Informe a relação com quem indicou." }, { status: 400 });
+    if (!['AMIGO', 'FAMILIAR', 'CLIENTE', 'SEGUIDOR', 'OUTROS'].includes(relacao) || (relacao === 'OUTROS' && !relacaoOutro)) return NextResponse.json({ error: "Informe a relação com quem indicou." }, { status: 400 });
     if (!['IMOVEL', 'VEICULO', 'MOTO', 'FROTA'].includes(produto) || !Number.isFinite(credito) || credito <= 0 || !Number.isFinite(capacidadeMensal) || capacidadeMensal <= 0) return NextResponse.json({ error: "Complete as informações da indicação." }, { status: 400 });
     if (!['ACESSO_RAPIDO', 'PARCELA_CONFORTAVEL', 'EQUILIBRIO'].includes(estrategiaCredito) || !['RAPIDO', 'ATE_6_MESES', 'DE_6_A_12_MESES', 'DE_1_A_2_ANOS', 'MAIS_DE_2_ANOS', 'SEM_PRAZO'].includes(prazoUtilizacaoCredito)) return NextResponse.json({ error: "Responda as duas perguntas iniciais para continuar." }, { status: 400 });
     if (!['NETWORK', 'VISITA', 'ESCRITORIO'].includes(preferenciaAtendimento) || !['QUANTO_ANTES', 'PROXIMOS_DIAS', 'PROXIMA_SEMANA', 'COMBINAR_DEPOIS'].includes(quandoAtendimento) || !['MANHA', 'TARDE', 'NOITE', 'QUALQUER'].includes(periodoContato)) return NextResponse.json({ error: "Responda as preferências de atendimento para concluir." }, { status: 400 });
@@ -89,7 +112,7 @@ export async function POST(request: Request) {
     if (!indicador) return NextResponse.json({ error: "Este link de indicação não está mais disponível." }, { status: 404 });
 
     const participante = Array.isArray(indicador.participante) ? indicador.participante[0] : indicador.participante;
-    const relacaoTexto = relacao === 'OUTROS' ? relacaoOutro : relacao.toLowerCase();
+    const relacaoTexto = relacao === "OUTROS" ? relacaoOutro : relacao === "SEGUIDOR" ? "Seguidor nas redes sociais" : relacao.toLowerCase();
     const estrategiaTexto = { ACESSO_RAPIDO: "Buscar uma estratégia para ter acesso ao crédito mais rápido", PARCELA_CONFORTAVEL: "Ter uma parcela mais confortável para alcançar um crédito maior", EQUILIBRIO: "Encontrar equilíbrio entre prazo, parcela e valor do crédito" }[estrategiaCredito]!;
     const prazoTexto = { RAPIDO: "O mais rápido possível", ATE_6_MESES: "Até 6 meses", DE_6_A_12_MESES: "De 6 a 12 meses", DE_1_A_2_ANOS: "De 1 a 2 anos", MAIS_DE_2_ANOS: "Mais de 2 anos", SEM_PRAZO: "Ainda não tenho um prazo definido" }[prazoUtilizacaoCredito]!;
     const preferenciaTexto = { NETWORK: "Participar do Network de Negócios, realizado às terças-feiras", VISITA: "Agendar uma visita em casa ou na empresa", ESCRITORIO: "Agendar um atendimento no escritório" }[preferenciaAtendimento]!;
@@ -116,16 +139,10 @@ export async function POST(request: Request) {
       periodo_contato: periodoTexto,
     });
     if (!lead.ok || !lead.lead_id) return NextResponse.json({ error: lead.error ?? "Não foi possível registrar sua indicação." }, { status: 500 });
-    await admin.from("leads").update({
-      estrategia_credito: estrategiaTexto,
-      prazo_utilizacao_credito: prazoTexto,
-      preferencia_atendimento: preferenciaTexto,
-      quando_atendimento: quandoTexto,
-      periodo_contato: periodoTexto,
-    }).eq("empresa_id", ingress.empresaId).eq("id", lead.lead_id);
-    const { data: existente } = await admin.from("programa_indicacoes")
+    const { data: existente, error: consultaError } = await admin.from("programa_indicacoes")
       .select("id,indicador_id,status,venda_id")
       .eq("empresa_id", ingress.empresaId).eq("lead_id", lead.lead_id).maybeSingle();
+    if (consultaError) return NextResponse.json({ error: "Não foi possível verificar o vínculo da indicação." }, { status: 500 });
     if (existente && existente.indicador_id !== indicador.id) return NextResponse.json({ error: "Este telefone já possui uma indicação cadastrada por outro participante.", field: "telefone" }, { status: 409 });
     const valores = {
       indicador_nome_snapshot: participante?.nome ?? "Indicador",
@@ -138,9 +155,19 @@ export async function POST(request: Request) {
     const write = existente
       ? existente.venda_id || existente.status !== "PENDENTE"
         ? { error: { message: "Indicação em andamento" } }
-        : await admin.from("programa_indicacoes").update(valores).eq("empresa_id", ingress.empresaId).eq("id", existente.id)
+        : await admin.from("programa_indicacoes").update(valores)
+          .eq("empresa_id", ingress.empresaId).eq("id", existente.id)
+          .eq("indicador_id", indicador.id).eq("status", "PENDENTE").is("venda_id", null)
+          .select("id").single()
       : await admin.from("programa_indicacoes").insert({ empresa_id: ingress.empresaId, indicador_id: indicador.id, lead_id: lead.lead_id, ...valores });
-    if (write.error) return NextResponse.json({ error: "Não foi possível concluir o vínculo da indicação." }, { status: existente ? 409 : 500 });
+    if (write.error) return NextResponse.json({ error: "Não foi possível concluir o vínculo da indicação." }, { status: existente || ("code" in write.error && write.error.code === "23505") ? 409 : 500 });
+    await admin.from("leads").update({
+      estrategia_credito: estrategiaTexto,
+      prazo_utilizacao_credito: prazoTexto,
+      preferencia_atendimento: preferenciaTexto,
+      quando_atendimento: quandoTexto,
+      periodo_contato: periodoTexto,
+    }).eq("empresa_id", ingress.empresaId).eq("id", lead.lead_id);
     await admin.from("lead_atividades").insert({
       empresa_id: ingress.empresaId,
       lead_id: lead.lead_id,
@@ -253,6 +280,7 @@ export async function POST(request: Request) {
   if (acao === "cadastrar_parceiro") {
     const nome = String(body.nome ?? "").trim(); const cpf = digits(body.cpf); const telefone = digits(body.whatsapp);
     const email = String(body.email ?? "").trim().toLowerCase();
+    const senha = typeof body.senha === "string" ? body.senha : "";
     const chavePix = String(body.chavePix ?? "").trim();
     const modelo = String(body.modeloInteresse ?? "GERADOR_POSSIBILIDADES");
     const redeRelacionamento = Array.isArray(body.redeRelacionamento)
@@ -262,9 +290,19 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Preencha nome, CPF, WhatsApp, e-mail e chave PIX." }, { status: 400 });
     }
     if (!['MICROFRANQUEADO','GERADOR_NEGOCIOS','GERADOR_POSSIBILIDADES','CONVERSAR_EQUIPE'].includes(modelo)) return NextResponse.json({ error: "Modelo de parceria inválido." }, { status: 400 });
-    const { data: existente } = await admin.from("programa_indicadores").select("id,participante_id,origem_cadastro").eq("empresa_id", ingress.empresaId).eq("cpf", cpf).maybeSingle();
+    if (!senha || Buffer.byteLength(senha, "utf8") > 72) {
+      return NextResponse.json({ error: "Informe uma senha de até 72 bytes." }, { status: 400 });
+    }
+    const { data: existente, error: consultaIndicadorError } = await admin.from("programa_indicadores").select("id,participante_id,origem_cadastro,ativo").eq("empresa_id", ingress.empresaId).eq("cpf", cpf).maybeSingle();
+    if (consultaIndicadorError) return NextResponse.json({ error: "Não foi possível verificar seu cadastro agora." }, { status: 500 });
     if (existente) {
       if(existente.origem_cadastro==="COLABORADOR_FIXO_LINK")return NextResponse.json({error:"Este cadastro pertence à equipe de um parceiro. Entre no app com sua conta."},{status:409});
+      const { data: participante } = await admin.from("participantes_comerciais").select("usuario_id,status")
+        .eq("empresa_id", ingress.empresaId).eq("id", existente.participante_id).maybeSingle();
+      if (!existente.ativo || participante?.status?.toUpperCase() !== "ATIVO" ||
+        !await autenticarParceiroExistente(admin, ingress.empresaId, participante.usuario_id, senha)) {
+        return NextResponse.json({ error: "Este CPF já tem cadastro. Confirme com sua senha atual ou recupere o acesso pela tela de login." }, { status: 409 });
+      }
       const { error: atualizacaoError } = await admin.from("programa_indicadores").update({
         telefone,
         chave_pix: chavePix,
@@ -287,17 +325,18 @@ export async function POST(request: Request) {
       if (existente.participante_id) {
         await admin.from("participantes_comerciais").update({ nome, nome_exibicao: nome, telefone, whatsapp: telefone }).eq("empresa_id", ingress.empresaId).eq("id", existente.participante_id);
       }
-      return NextResponse.json({ ok: true, indicadorId: existente.id, existente: true, atualizado: true, acesso: "/app-indicador/login" });
+      return NextResponse.json({ ok: true, acesso: "/app-indicador" });
     }
     const { data: perfil } = await admin.from("comissao_perfis").select("id").eq("empresa_id", ingress.empresaId).eq("nome", "Gerador de Oportunidades").eq("ativo", true).maybeSingle();
     const { data: papel } = await admin.from("papeis").select("id").eq("escopo", "COMPANY").eq("codigo", "consultor").is("empresa_id", null).maybeSingle();
     if (!perfil || !papel) return NextResponse.json({ error: "Configuração de acesso indisponível. Procure a equipe." }, { status: 503 });
-    const { data: consultorExistente } = await admin
+    const { data: consultorExistente, error: consultaConsultorError } = await admin
       .from("participantes_comerciais")
       .select("id,usuario_id,status,tipos:participante_tipos(tipo_codigo)")
       .eq("empresa_id", ingress.empresaId)
       .eq("cpf", cpf)
       .maybeSingle();
+    if (consultaConsultorError) return NextResponse.json({ error: "Não foi possível verificar seu cadastro comercial." }, { status: 500 });
 
     // Um consultor já cadastrado entra no programa pelo mesmo participante.
     // Isso preserva seu histórico comercial, as permissões existentes e evita
@@ -310,63 +349,11 @@ export async function POST(request: Request) {
       if ((consultorExistente.status ?? "").toUpperCase() !== "ATIVO") {
         return NextResponse.json({ error: "Este consultor está inativo. Peça ao gestor para reativar o cadastro antes de habilitar o app de indicação." }, { status: 409 });
       }
-      let usuarioId = consultorExistente.usuario_id as string | null;
-      let usuarioNovoId: string | null = null;
-      let authNovoId: string | null = null;
-      let usuarioComAuthNovoId: string | null = null;
+      if (!await autenticarParceiroExistente(admin, ingress.empresaId, consultorExistente.usuario_id, senha)) {
+        return NextResponse.json({ error: "Use a senha atual da sua conta de consultor. Se ainda não tiver acesso, peça ao gestor para habilitar o app." }, { status: 409 });
+      }
       let indicadorNovoId: string | null = null;
-      let vinculouUsuarioAoParticipante = false;
       try {
-        if (usuarioId) {
-          const { data: usuarioExistente } = await admin
-            .from("usuarios")
-            .select("id,auth_user_id")
-            .eq("id", usuarioId)
-            .maybeSingle();
-          if (!usuarioExistente?.auth_user_id) {
-            const { data: auth, error: authError } = await admin.auth.admin.createUser({
-              email,
-              password: senhaInicialIndicador(cpf),
-              email_confirm: true,
-              user_metadata: { email_contato: email, cpf },
-            });
-            if (authError || !auth.user) throw new Error("Não foi possível criar o acesso inicial deste consultor.");
-            authNovoId = auth.user.id;
-            const { error: authVinculoError } = await admin.from("usuarios").update({ auth_user_id: auth.user.id }).eq("id", usuarioId);
-            if (authVinculoError) throw new Error(authVinculoError.message);
-            usuarioComAuthNovoId = usuarioId;
-          }
-        } else {
-          const { data: auth, error: authError } = await admin.auth.admin.createUser({
-            email,
-            password: senhaInicialIndicador(cpf),
-            email_confirm: true,
-            user_metadata: { email_contato: email, cpf },
-          });
-          if (authError || !auth.user) throw new Error("Não foi possível criar o acesso inicial deste consultor.");
-          authNovoId = auth.user.id;
-          const { data: usuarioNovo, error: usuarioError } = await admin
-            .from("usuarios")
-            .insert({ auth_user_id: auth.user.id, nome, email, telefone, perfil: "parceiro", ativo: true, is_consultor: true, leads_apenas_proprios: true })
-            .select("id")
-            .single();
-          if (usuarioError || !usuarioNovo) throw new Error(usuarioError?.message ?? "Falha ao criar o usuário do consultor.");
-          usuarioId = usuarioNovo.id;
-          usuarioNovoId = usuarioNovo.id;
-          const { error: participanteVinculoError } = await admin
-            .from("participantes_comerciais")
-            .update({ usuario_id: usuarioId, telefone, whatsapp: telefone })
-            .eq("empresa_id", ingress.empresaId)
-            .eq("id", consultorExistente.id);
-          if (participanteVinculoError) throw new Error(participanteVinculoError.message);
-          vinculouUsuarioAoParticipante = true;
-        }
-        if (!usuarioId) throw new Error("Usuário do consultor não localizado.");
-        const { data: vinculoEmpresa } = await admin.from("empresa_usuarios").select("usuario_id").eq("empresa_id", ingress.empresaId).eq("usuario_id", usuarioId).maybeSingle();
-        if (!vinculoEmpresa) {
-          const { error: vinculoError } = await admin.from("empresa_usuarios").insert({ empresa_id: ingress.empresaId, usuario_id: usuarioId, papel_id: papel.id, ativo: true, origem: "APP_INDICADOR_CONSULTOR", erp_modulos_visiveis: ["minhas-comissoes"] });
-          if (vinculoError) throw new Error(vinculoError.message);
-        }
         const { data: indicador, error: indicadorError } = await admin.from("programa_indicadores").insert({
           empresa_id: ingress.empresaId, participante_id: consultorExistente.id, cpf, telefone, chave_pix: chavePix,
           modelo_interesse: modelo, status_solicitacao_modelo: "APROVADO_NIVEL_1",
@@ -386,24 +373,21 @@ export async function POST(request: Request) {
         if (perfilError) throw new Error(perfilError.message);
         const { error: tipoError } = await admin.from("participante_tipos").upsert({ empresa_id: ingress.empresaId, participante_id: consultorExistente.id, tipo_codigo: "INDICADOR" }, { onConflict: "participante_id,tipo_codigo", ignoreDuplicates: true });
         if (tipoError) throw new Error(tipoError.message);
-        await admin.from("participante_auditoria").insert({ empresa_id: ingress.empresaId, participante_id: consultorExistente.id, acao: "ATUALIZAR", motivo: "App de indicação habilitado sem duplicar o consultor", payload: { origem: "LANDING_PARCEIROS", senha_inicial: usuarioNovoId ? "ULTIMOS_6_CPF" : "CREDENCIAL_EXISTENTE_PRESERVADA" } });
-        return NextResponse.json({ ok: true, indicadorId: indicador.id, acesso: "/app-indicador/login", consultorReaproveitado: true, senhaInicialCriada: Boolean(usuarioNovoId || authNovoId) });
+        await admin.from("participante_auditoria").insert({ empresa_id: ingress.empresaId, participante_id: consultorExistente.id, acao: "ATUALIZAR", motivo: "App de indicação habilitado sem duplicar o consultor", payload: { origem: "LANDING_PARCEIROS", senha_inicial: "CREDENCIAL_EXISTENTE_PRESERVADA" } });
+        return NextResponse.json({ ok: true, acesso: "/app-indicador", consultorReaproveitado: true });
       } catch (error) {
         if (indicadorNovoId) await admin.from("programa_indicadores").delete().eq("empresa_id", ingress.empresaId).eq("id", indicadorNovoId);
-        if (vinculouUsuarioAoParticipante) await admin.from("participantes_comerciais").update({ usuario_id: null }).eq("empresa_id", ingress.empresaId).eq("id", consultorExistente.id);
-        if (usuarioComAuthNovoId) await admin.from("usuarios").update({ auth_user_id: null }).eq("id", usuarioComAuthNovoId);
-        if (usuarioNovoId) {
-          await admin.from("empresa_usuarios").delete().eq("empresa_id", ingress.empresaId).eq("usuario_id", usuarioNovoId);
-          await admin.from("usuarios").delete().eq("id", usuarioNovoId);
-        }
-        if (authNovoId) await admin.auth.admin.deleteUser(authNovoId);
         return NextResponse.json({ error: error instanceof Error ? error.message : "Não foi possível habilitar o app para este consultor." }, { status: 500 });
       }
     }
     // O e-mail real é a identidade de Auth do parceiro para que a recuperação
     // de senha seja entregue no endereço informado. O login continua por CPF.
+    if (senha.trim().length < 8) {
+      return NextResponse.json({ error: "Crie uma senha com pelo menos 8 caracteres." }, { status: 400 });
+    }
     const loginEmail = email;
-    const { data: auth, error: authError } = await admin.auth.admin.createUser({ email: loginEmail, password: senhaInicialIndicador(cpf), email_confirm: true, user_metadata: { email_contato: email, cpf } });
+    const { data: auth, error: authError } = await admin.auth.admin.createUser({ email: loginEmail, password: senha, email_confirm: true, user_metadata: { email_contato: email, cpf } });
+    if (authError?.code === "weak_password") return NextResponse.json({ error: "Escolha uma senha mais forte. Use letras, números e símbolos." }, { status: 400 });
     if (authError || !auth.user) return NextResponse.json({ error: "Este e-mail já possui acesso ou não pôde ser cadastrado. Entre no app ou use a recuperação de senha." }, { status: 409 });
     let usuarioNovoId: string | null = null;
     let participanteNovoId: string | null = null;
@@ -456,7 +440,6 @@ export async function POST(request: Request) {
         empresa_id: ingress.empresaId, participante_id: participante.id, tipo_codigo: "CONSULTOR",
       }, { onConflict: "participante_id,tipo_codigo", ignoreDuplicates: true });
       if (tipoConsultorError) throw new Error(tipoConsultorError.message);
-      return NextResponse.json({ ok: true, indicadorId: indicador.id, acesso: "/app-indicador/login" });
     } catch (error) {
       console.error("[programa-indicacao] falha no cadastro de parceiro", error instanceof Error ? error.message : error);
       if (indicadorNovoId) await admin.from("programa_indicadores").delete().eq("empresa_id", ingress.empresaId).eq("id", indicadorNovoId);
@@ -468,6 +451,9 @@ export async function POST(request: Request) {
       await admin.auth.admin.deleteUser(auth.user.id);
       return NextResponse.json({ error: "Não foi possível concluir seu cadastro agora. Nenhum acesso incompleto foi mantido." }, { status: 500 });
     }
+    // O cadastro já está gravado. Uma falha ao abrir a sessão não desfaz a conta.
+    const autenticado = await iniciarSessaoParceiro(loginEmail, senha, auth.user.id).catch(() => false);
+    return NextResponse.json({ ok: true, acesso: autenticado ? "/app-indicador" : "/app-indicador/login" });
   }
   return NextResponse.json({ error: "Ação inválida." }, { status: 400 });
 }

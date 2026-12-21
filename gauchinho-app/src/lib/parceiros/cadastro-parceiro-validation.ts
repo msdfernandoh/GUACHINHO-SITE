@@ -29,7 +29,7 @@ export function mensagemValidacaoEtapaCadastroParceiro(
   if (step === 1) {
     if (form.cpf.replace(/\D/g, "").length !== 11) return "Informe um CPF com 11 dígitos.";
     if (!emailValido(form.email)) {
-      return "Informe seu e-mail neste campo. A senha inicial será criada automaticamente com os últimos 6 dígitos do CPF.";
+      return "Informe seu e-mail neste campo. Você vai definir a senha ao concluir o cadastro.";
     }
     return null;
   }

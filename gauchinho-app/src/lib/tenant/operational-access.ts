@@ -22,6 +22,7 @@ export const LEGACY_OPERATIONAL_PATH_PREFIXES = [
   "/seguradoras",
   "/eventos",
   "/indicar",
+  "/i",
   "/contratacao",
   "/contratar",
   "/proposta",

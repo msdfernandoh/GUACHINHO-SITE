@@ -8,7 +8,7 @@ vi.mock("@/app/(auth)/esqueci-senha/actions", () => ({ solicitarRecuperacaoSenha
 function query(data: unknown) {
   const result = { data, error: null };
   const builder: Record<string, unknown> = {};
-  for (const method of ["select", "eq"]) builder[method] = vi.fn(() => builder);
+  for (const method of ["select", "eq", "limit"]) builder[method] = vi.fn(() => builder);
   builder.maybeSingle = vi.fn(async () => result);
   return builder;
 }
@@ -35,6 +35,7 @@ describe("recuperação do app por CPF", () => {
     expect(result.ok).toBe(true);
     expect(mocks.send).toHaveBeenCalledOnce();
     expect(mocks.send.mock.calls[0][1].get("email")).toBe("contato@example.com");
+    expect(mocks.send.mock.calls[0][2]).toBe("parceiro");
   });
 
   it("não envia link se o indicador não estiver ativo", async () => {

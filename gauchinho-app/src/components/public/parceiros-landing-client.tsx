@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { formatCpfBrInput, formatWhatsappBrInput } from "@/lib/utils/format";
 import { MODELOS_PROGRAMA_PARCEIROS, type ModeloParceiroId } from "@/lib/parceiros/modelos-programa";
 import { InstalarAppParceiroButton } from "@/components/public/instalar-app-parceiro-button";
@@ -102,21 +102,81 @@ const opcoesModelo = [...MODELOS_PROGRAMA_PARCEIROS, { id: "CONVERSAR_EQUIPE", n
 
 export function CadastroParceiroClient({ modeloInicial, racon = false, brandName = "Gauchinho Consórcios" }: { modeloInicial: ModeloParceiroId | "CONVERSAR_EQUIPE"; racon?: boolean; brandName?: string }) {
   const [modelo, setModelo] = useState<ModeloParceiroId | "CONVERSAR_EQUIPE">(modeloInicial);
-  const [step, setStep] = useState(0); const [loading, setLoading] = useState(false); const [message, setMessage] = useState(""); const [tipoPix, setTipoPix] = useState("CELULAR"); const [cadastroAtualizado, setCadastroAtualizado] = useState(false); const [consultorReaproveitado, setConsultorReaproveitado] = useState(false); const [senhaInicialCriada, setSenhaInicialCriada] = useState(false);
+  const [step, setStep] = useState(0); const [loading, setLoading] = useState(false); const [message, setMessage] = useState(""); const [tipoPix, setTipoPix] = useState("CELULAR");
+  const dialogoSenha = useRef<HTMLDialogElement>(null);
+  const [erroSenha, setErroSenha] = useState("");
   const [form, setForm] = useState({ nome: "", whatsapp: "", email: "", cpf: "", cidade: "", estado: "", profissao: "", chavePix: "", observacao: "", jaVendeConsorcio: "", tipoConsorcio: "", redeRelacionamento: [] as string[], potencialMensal: "", interesseNetwork: "" });
   const update = (k: keyof typeof form, v: string) => setForm((x) => ({ ...x, [k]: v }));
   const toggleRede = (item: string) => setForm((x) => ({ ...x, redeRelacionamento: x.redeRelacionamento.includes(item) ? x.redeRelacionamento.filter((atual) => atual !== item) : [...x.redeRelacionamento, item] }));
   const erroEtapa = () => mensagemValidacaoEtapaCadastroParceiro(step, form, modelo);
   function avancar() { const erro = erroEtapa(); if (erro) { setMessage(erro); return; } setMessage(""); setStep((atual) => atual + 1); }
-  async function submit() { const erro = erroEtapa(); if (erro) { setMessage(erro); return; } setLoading(true); setMessage(""); try { const utm = new URLSearchParams(window.location.search); const r = await fetch("/api/public/programa-indicacao", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ acao: "cadastrar_parceiro", ...form, tipoChavePix: tipoPix, modeloInteresse: modelo, paginaOrigem: window.location.pathname, utmSource: utm.get("utm_source"), utmMedium: utm.get("utm_medium"), utmCampaign: utm.get("utm_campaign") }) }); const d = await r.json(); if (!r.ok) throw new Error(d.error || "Não foi possível concluir."); setCadastroAtualizado(Boolean(d.atualizado)); setConsultorReaproveitado(Boolean(d.consultorReaproveitado)); setSenhaInicialCriada(Boolean(d.senhaInicialCriada || (!d.atualizado && !d.consultorReaproveitado))); setStep(99); } catch (erro) { setMessage(erro instanceof Error ? erro.message : "Erro ao cadastrar"); } finally { setLoading(false); } }
-  if (step === 99) return <main className={`min-h-screen bg-zinc-950 px-5 py-20 text-center text-white ${racon ? "racon-parceiros" : ""}`}>{racon ? <style>{raconLandingCss}</style> : null}<section className="mx-auto max-w-xl rounded-3xl border border-amber-400/30 bg-zinc-900 p-8"><p className="font-black tracking-[.16em] text-amber-400">{consultorReaproveitado ? "CONSULTOR HABILITADO" : cadastroAtualizado ? "CADASTRO ATUALIZADO" : "CADASTRO RECEBIDO"}</p><h1 className="mt-4 text-4xl font-black">Você já começa no Nível 1.</h1><p className="mt-5 leading-relaxed text-zinc-300">{consultorReaproveitado ? "Reaproveitamos seu cadastro de consultor, sem criar um novo participante." : cadastroAtualizado ? "Atualizamos seus dados comerciais e PIX. Sua senha de acesso existente foi preservada." : "Seu acesso como Gerador de Possibilidades está pronto."} {senhaInicialCriada ? "Sua senha inicial são os últimos 6 dígitos do CPF." : ""} {modelo !== "GERADOR_POSSIBILIDADES" && modelo !== "CONVERSAR_EQUIPE" ? `A modalidade escolhida foi enviada para análise da equipe ${brandName}.` : "Nossa equipe entrará em contato para apoiar seus próximos passos."}</p><div className="mt-8 flex flex-wrap justify-center gap-3"><Cta href="/app-indicador/login">Abrir meu painel mobile</Cta><Cta href="/parceiros" secondary>Voltar ao programa</Cta></div><p className="mt-8 text-sm text-zinc-400">Também convidamos você para o Network de Negócios: toda terça-feira, às 19h.</p></section></main>;
+  function abrirDialogoSenha() {
+    const erro = erroEtapa();
+    setMessage(erro ?? "");
+    if (erro) return;
+    setErroSenha("");
+    dialogoSenha.current?.showModal();
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (loading) return;
+    const senha = String(new FormData(event.currentTarget).get("senha") ?? "");
+    setLoading(true);
+    setErroSenha("");
+    try {
+      const utm = new URLSearchParams(window.location.search);
+      const resposta = await fetch("/api/public/programa-indicacao", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          acao: "cadastrar_parceiro",
+          ...form,
+          senha,
+          tipoChavePix: tipoPix,
+          modeloInteresse: modelo,
+          paginaOrigem: window.location.pathname,
+          utmSource: utm.get("utm_source"),
+          utmMedium: utm.get("utm_medium"),
+          utmCampaign: utm.get("utm_campaign"),
+        }),
+      });
+      const dados = await resposta.json();
+      if (!resposta.ok) throw new Error(dados.error || "Não foi possível concluir o cadastro.");
+      window.location.assign(dados.acesso === "/app-indicador" ? "/app-indicador" : "/app-indicador/login?cadastro=concluido");
+    } catch (erro) {
+      setErroSenha(erro instanceof Error ? erro.message : "Não foi possível concluir o cadastro.");
+    } finally {
+      setLoading(false);
+    }
+  }
   const titulos = ["Vamos começar pela sua apresentação", "Agora crie seu acesso ao painel", "Conte um pouco sobre seu momento", "Como você quer participar?", "Cadastre seu PIX para receber suas comissões"];
   return <main className={`min-h-screen bg-zinc-950 px-5 py-12 text-zinc-950 ${racon ? "racon-parceiros" : ""}`}>{racon ? <style>{raconLandingCss}</style> : null}<section className="mx-auto max-w-2xl overflow-hidden rounded-[2rem] bg-white shadow-2xl"><div className="bg-zinc-900 px-7 py-6 text-white"><Link href="/parceiros" className="text-sm font-bold text-amber-300">← Conhecer as modalidades</Link><p className="mt-5 text-sm font-black tracking-[.12em] text-amber-400">CADASTRO CONVERSACIONAL · {step + 1} DE 5</p><h1 className="mt-2 text-3xl font-black">{titulos[step]}</h1><div className="mt-5 h-1.5 overflow-hidden rounded-full bg-white/15"><div className="h-full bg-amber-400 transition-all" style={{ width: `${((step + 1) / 5) * 100}%` }} /></div></div>
       <div className="p-7 sm:p-9">{step === 0 && <><p className="text-zinc-600">Para a equipe falar com você e entender como sua rede pode gerar oportunidades.</p><input autoFocus placeholder="Seu nome completo" value={form.nome} onChange={(e) => update("nome", e.target.value)} className="mt-6 w-full rounded-2xl border border-zinc-300 p-4 outline-none focus:border-amber-500" /><input placeholder="Seu WhatsApp com DDD" inputMode="tel" value={form.whatsapp} onChange={(e) => update("whatsapp", formatWhatsappBrInput(e.target.value))} className="mt-3 w-full rounded-2xl border border-zinc-300 p-4 outline-none focus:border-amber-500" /></>}
-        {step === 1 && <><p className="text-zinc-600">Você acessará suas indicações e comissões pelo celular usando seu CPF.</p><label className="mt-6 block text-sm font-black text-zinc-800" htmlFor="cadastro-parceiro-cpf">CPF</label><input id="cadastro-parceiro-cpf" name="cpf_cadastro_parceiro" autoFocus autoComplete="off" data-1p-ignore="true" data-lpignore="true" placeholder="000.000.000-00" inputMode="numeric" value={form.cpf} onChange={(e) => update("cpf", formatCpfBrInput(e.target.value))} className="mt-2 w-full rounded-2xl border border-zinc-300 p-4 outline-none focus:border-amber-500" /><label className="mt-4 block text-sm font-black text-zinc-800" htmlFor="cadastro-parceiro-email">E-mail para acesso e recuperação de senha</label><input id="cadastro-parceiro-email" name="email" autoComplete="email" placeholder="seunome@exemplo.com.br" type="email" value={form.email} onChange={(e) => update("email", e.target.value)} className="mt-2 w-full rounded-2xl border border-zinc-300 p-4 outline-none focus:border-amber-500" /><p className="mt-3 rounded-2xl bg-amber-50 p-4 text-sm font-semibold text-amber-950"><strong>Não digite uma senha nesta etapa.</strong> A senha inicial será criada automaticamente com os últimos 6 dígitos do CPF. Se você já for consultor cadastrado, sua senha atual será preservada.</p></>}
+        {step === 1 && <><p className="text-zinc-600">Você acessará suas indicações e comissões pelo celular usando seu CPF.</p><label className="mt-6 block text-sm font-black text-zinc-800" htmlFor="cadastro-parceiro-cpf">CPF</label><input id="cadastro-parceiro-cpf" name="cpf_cadastro_parceiro" autoFocus autoComplete="off" data-1p-ignore="true" data-lpignore="true" placeholder="000.000.000-00" inputMode="numeric" value={form.cpf} onChange={(e) => update("cpf", formatCpfBrInput(e.target.value))} className="mt-2 w-full rounded-2xl border border-zinc-300 p-4 outline-none focus:border-amber-500" /><label className="mt-4 block text-sm font-black text-zinc-800" htmlFor="cadastro-parceiro-email">E-mail para acesso e recuperação de senha</label><input id="cadastro-parceiro-email" name="email" autoComplete="email" placeholder="seunome@exemplo.com.br" type="email" value={form.email} onChange={(e) => update("email", e.target.value)} className="mt-2 w-full rounded-2xl border border-zinc-300 p-4 outline-none focus:border-amber-500" /><p className="mt-3 rounded-2xl bg-amber-50 p-4 text-sm font-semibold text-amber-950">Ao concluir, defina sua senha ou confirme com a senha que você já usa. Você vai entrar no painel automaticamente.</p></>}
         {step === 2 && <><p className="text-zinc-600">Assim entendemos melhor seu perfil para orientar o melhor caminho.</p><div className="mt-6 grid gap-3 sm:grid-cols-2"><input placeholder="Cidade" value={form.cidade} onChange={(e) => update("cidade", e.target.value)} className="rounded-2xl border border-zinc-300 p-4 outline-none focus:border-amber-500" /><input placeholder="Estado (ex.: MT)" maxLength={2} value={form.estado} onChange={(e) => update("estado", e.target.value.toUpperCase())} className="rounded-2xl border border-zinc-300 p-4 outline-none focus:border-amber-500" /></div><input placeholder="Sua profissão ou atividade atual" value={form.profissao} onChange={(e) => update("profissao", e.target.value)} className="mt-3 w-full rounded-2xl border border-zinc-300 p-4 outline-none focus:border-amber-500" /><p className="mt-6 font-black">Você já vende consórcio?</p><div className="mt-3 grid gap-2 sm:grid-cols-3">{["Sim", "Não", "Já vendi"].map((item) => <button type="button" key={item} onClick={() => update("jaVendeConsorcio", item)} aria-pressed={form.jaVendeConsorcio === item} className={escolhaClasse(form.jaVendeConsorcio === item)}>{item}</button>)}</div></>}
         {step === 3 && <><p className="text-zinc-600">Escolha a modalidade desejada. Se pedir um nível acima, sua solicitação entra em análise; sua entrada já começa no Nível 1.</p><div className="mt-6 grid gap-2">{opcoesModelo.map((item) => <button type="button" key={item.id} onClick={() => setModelo(item.id)} className={escolhaClasse(modelo === item.id)}>{item.nome}{"ganho" in item && <span className="float-right text-amber-700">{item.ganho}</span>}</button>)}</div><p className="mt-6 font-black">Qual tipo de consórcio faz mais sentido para você vender?</p><div className="mt-3 flex flex-wrap gap-2">{["Imóveis", "Veículos", "Os dois"].map((item) => <button type="button" key={item} aria-pressed={form.tipoConsorcio === item} onClick={() => update("tipoConsorcio", item)} className={escolhaClasse(form.tipoConsorcio === item)}>{item}</button>)}</div><p className="mt-6 font-black">Com quais redes você mais se relaciona?</p><div className="mt-3 flex flex-wrap gap-2">{["Empresários", "Investidores", "Agronegócio", "Colaboradores", "Vendas em geral"].map((item) => <button type="button" key={item} aria-pressed={form.redeRelacionamento.includes(item)} onClick={() => toggleRede(item)} className={`rounded-full border px-4 py-2 text-sm font-bold ${form.redeRelacionamento.includes(item) ? "border-amber-500 bg-amber-100" : "border-zinc-300"}`}>{item}</button>)}</div><p className="mt-6 font-black">Quanto acredita que consegue movimentar por mês?</p><div className="mt-3 grid gap-2 sm:grid-cols-2">{["Até R$ 500 mil", "R$ 500 mil a R$ 1 milhão", "R$ 1 milhão a R$ 3 milhões", "Acima de R$ 3 milhões"].map((item) => <button type="button" key={item} onClick={() => update("potencialMensal", item)} className={escolhaClasse(form.potencialMensal === item)}>{item}</button>)}</div><p className="mt-6 font-black">Quer participar do Network de terça-feira, às 19h?</p><div className="mt-3 grid gap-2 sm:grid-cols-2">{["Sim, quero participar", "Quero saber mais"].map((item) => <button type="button" key={item} onClick={() => update("interesseNetwork", item)} className={escolhaClasse(form.interesseNetwork === item)}>{item}</button>)}</div></>}
-        {step === 4 && <><p className="text-emerald-700">Cadastre seu PIX para receber suas comissões automaticamente.</p><p className="mt-6 font-black">Tipo de chave PIX</p><div className="mt-3 grid grid-cols-2 gap-2">{["CELULAR", "E-MAIL", "CPF", "ALEATÓRIA"].map((item) => <button type="button" key={item} onClick={() => setTipoPix(item === "ALEATÓRIA" ? "ALEATORIA" : item)} className={escolhaClasse(tipoPix === (item === "ALEATÓRIA" ? "ALEATORIA" : item))}>{item}</button>)}</div><input autoFocus placeholder={`Digite sua chave PIX ${tipoPix.toLowerCase()}`} value={form.chavePix} onChange={(e) => update("chavePix", e.target.value)} className="mt-4 w-full rounded-2xl border border-zinc-300 p-4 outline-none focus:border-amber-500" /><textarea placeholder="Quer deixar uma observação? (opcional)" value={form.observacao} onChange={(e) => update("observacao", e.target.value)} className="mt-3 min-h-28 w-full rounded-2xl border border-zinc-300 p-4 outline-none focus:border-amber-500" /></>}
-        {message && <p className="mt-5 rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700">{message}</p>}<div className="mt-8 flex gap-3">{step > 0 && <button type="button" onClick={() => { setMessage(""); setStep((atual) => atual - 1); }} className="rounded-2xl border border-zinc-300 px-5 py-4 font-black">Voltar</button>}<button type="button" disabled={loading} onClick={step === 4 ? submit : avancar} className="flex-1 rounded-2xl bg-zinc-950 px-5 py-4 font-black text-white transition hover:bg-zinc-800 disabled:opacity-50">{loading ? "Enviando…" : step === 4 ? "Enviar cadastro e falar com a equipe" : "Continuar"}</button></div></div>
-    </section></main>;
+        {step === 4 && <><p className="text-emerald-700">Informe a chave PIX que será usada para receber suas comissões.</p><p className="mt-6 font-black">Tipo de chave PIX</p><div className="mt-3 grid grid-cols-2 gap-2">{["CELULAR", "E-MAIL", "CPF", "ALEATÓRIA"].map((item) => <button type="button" key={item} onClick={() => setTipoPix(item === "ALEATÓRIA" ? "ALEATORIA" : item)} className={escolhaClasse(tipoPix === (item === "ALEATÓRIA" ? "ALEATORIA" : item))}>{item}</button>)}</div><input autoFocus placeholder={`Digite sua chave PIX ${tipoPix.toLowerCase()}`} value={form.chavePix} onChange={(e) => update("chavePix", e.target.value)} className="mt-4 w-full rounded-2xl border border-zinc-300 p-4 outline-none focus:border-amber-500" /><textarea placeholder="Quer deixar uma observação? (opcional)" value={form.observacao} onChange={(e) => update("observacao", e.target.value)} className="mt-3 min-h-28 w-full rounded-2xl border border-zinc-300 p-4 outline-none focus:border-amber-500" /></>}
+        {message && <p className="mt-5 rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-700">{message}</p>}<div className="mt-8 flex gap-3">{step > 0 && <button type="button" onClick={() => { setMessage(""); setStep((atual) => atual - 1); }} className="rounded-2xl border border-zinc-300 px-5 py-4 font-black">Voltar</button>}<button type="button" disabled={loading} onClick={step === 4 ? abrirDialogoSenha : avancar} className="flex-1 rounded-2xl bg-zinc-950 px-5 py-4 font-black text-white transition hover:bg-zinc-800 disabled:opacity-50">{loading ? "Enviando…" : step === 4 ? "Concluir cadastro" : "Continuar"}</button></div></div>
+    </section>
+    <dialog
+      ref={dialogoSenha}
+      aria-labelledby="cadastro-senha-titulo"
+      onCancel={(event) => { if (loading) event.preventDefault(); }}
+      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-3xl bg-white p-6 text-zinc-900 shadow-2xl backdrop:bg-black/60"
+    >
+      <form onSubmit={submit}>
+        <h2 id="cadastro-senha-titulo" className="text-2xl font-black">Senha da Área do Parceiro</h2>
+        <p className="mt-2 text-sm text-zinc-600">Crie uma senha com pelo menos 8 caracteres. Se você já tem acesso ao sistema {brandName}, informe sua senha atual.</p>
+        <label htmlFor="cadastro-senha" className="mt-5 block text-sm font-bold">Senha</label>
+        <input id="cadastro-senha" name="senha" type="password" autoComplete="new-password" required maxLength={72} className="mt-2 w-full rounded-xl border border-zinc-300 p-3" />
+        {erroSenha && <p role="alert" className="mt-3 text-sm font-semibold text-red-700">{erroSenha}</p>}
+        <div className="mt-5 flex flex-wrap gap-2">
+          <button type="button" disabled={loading} onClick={() => dialogoSenha.current?.close()} className="rounded-xl border border-zinc-300 px-4 py-3 font-bold">Voltar</button>
+          <button type="submit" disabled={loading} className="flex-1 rounded-xl bg-zinc-950 px-4 py-3 font-bold text-white disabled:opacity-60">{loading ? "Concluindo…" : "Concluir e entrar"}</button>
+        </div>
+        <Link href="/app-indicador/recuperar-senha" className="mt-4 inline-block text-sm font-semibold underline">Esqueci minha senha</Link>
+      </form>
+    </dialog>
+  </main>;
 }

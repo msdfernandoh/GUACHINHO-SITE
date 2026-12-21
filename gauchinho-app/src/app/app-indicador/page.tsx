@@ -135,6 +135,14 @@ export default async function AppIndicadorPage() {
           Minhas comissões
         </Link>}
       </div>
+      {linkIndicacao && (
+        <IndicadorLinkCard
+          url={linkIndicacao}
+          titulo="Link para novos interessados"
+          descricao="Divulgue nas redes sociais. Os cadastros feitos pelo link aparecem na sua lista de indicações."
+          gerar
+        />
+      )}
       {!somenteProducao&&<><Link
         href="/parceiros"
         className="mt-3 flex rounded-2xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-sm font-black text-amber-300 transition hover:bg-amber-400/20"
@@ -145,13 +153,6 @@ export default async function AppIndicadorPage() {
       {microfranquia&&<Link href="/app-indicador/equipe" className="mt-3 flex rounded-2xl border border-zinc-700 p-5 font-black">Minha equipe · colaboradores e resultados</Link>}
       <Link href="/app-indicador/equipe-fixa" className="mt-3 flex rounded-2xl border p-5 font-black">Colaboradores fixos · link de cadastro e produção</Link></>}
       <InstalarAppIndicadorCard />
-      {linkIndicacao && (
-          <IndicadorLinkCard
-            url={linkIndicacao}
-            titulo="Link para novos interessados"
-            descricao="Abre o formulário com as perguntas estratégicas e vincula o lead a você."
-          />
-        )}
         {!somenteProducao && linkNetwork && (
           <IndicadorLinkCard
             url={linkNetwork}

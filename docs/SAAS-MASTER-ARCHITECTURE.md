@@ -1,5 +1,15 @@
 # ARQUITETURA MASTER SAAS MULTIEMPRESA — GAUCHINHO SITE
 
+### Link de indicação e primeiro acesso do parceiro (21/12/2026)
+
+A Área do Parceiro oferece **Gerar link curto** com o código permanente do
+indicador e o domínio em uso. A rota `/i/[codigo]` abre o formulário público
+também nos sites parceiros. O painel e o CRM leem o vínculo em
+`programa_indicacoes`, usado na formalização para identificar o beneficiário da
+comissão. O cadastro público permite definir senha e abre a sessão no mesmo
+domínio. Contas já vinculadas confirmam com a senha atual. Relatório em
+[Link de indicação e primeiro acesso](relatorios-fases/PARCEIROS-LINK-CURTO-E-PRIMEIRO-ACESSO-2026-12-21.md).
+
 ### Escopo do robô de contemplações
 
 O robô coleta resultados de todo grupo à venda, com cota de cliente ou com

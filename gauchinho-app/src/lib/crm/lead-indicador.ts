@@ -27,17 +27,27 @@ export async function incluirIndicadoresDosLeads<T extends LeadComIndicacao>(
   supabase: Awaited<ReturnType<typeof createClient>>,
   leads: T[],
 ): Promise<(T & { indicador_nome?: string })[]> {
-  const idsSemNome = leads
-    .filter((lead) => !nomeRegistrado(lead))
-    .map(({ id }) => id);
+  const nomesRegistrados = new Map(leads.map((lead) => [lead.id, nomeRegistrado(lead)]));
+  const ids = leads.map(({ id }) => id);
   const nomesPorLead = new Map<string, string>();
 
-  for (let inicio = 0; inicio < idsSemNome.length; inicio += 100) {
-    const lote = idsSemNome.slice(inicio, inicio + 100);
+  for (let inicio = 0; inicio < ids.length; inicio += 100) {
+    const lote = ids.slice(inicio, inicio + 100);
+    const { data: indicacoes } = await supabase
+      .from("programa_indicacoes")
+      .select("lead_id,indicador_nome_snapshot")
+      .in("lead_id", lote)
+      .returns<{ lead_id: string; indicador_nome_snapshot: string | null }[]>();
+    for (const { lead_id, indicador_nome_snapshot } of indicacoes ?? []) {
+      const nome = indicador_nome_snapshot?.trim();
+      if (nome) nomesPorLead.set(lead_id, nome);
+    }
+    const semIndicacao = lote.filter((id) => !nomesPorLead.has(id) && !nomesRegistrados.get(id));
+    if (!semIndicacao.length) continue;
     const { data } = await supabase
       .from("eventos_sorteio_indicacoes")
       .select("lead_id, indicador:eventos_sorteio_participantes!indicador_participante_id(nome)")
-      .in("lead_id", lote)
+      .in("lead_id", semIndicacao)
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
       .returns<{ lead_id: string; indicador: { nome: string } | null }[]>();
@@ -47,7 +57,7 @@ export async function incluirIndicadoresDosLeads<T extends LeadComIndicacao>(
       if (nome && !nomesPorLead.has(lead_id)) nomesPorLead.set(lead_id, nome);
     }
 
-    const semVinculo = lote.filter((id) => !nomesPorLead.has(id));
+    const semVinculo = semIndicacao.filter((id) => !nomesPorLead.has(id));
     if (semVinculo.length === 0) continue;
 
     const { data: historico } = await supabase
@@ -70,7 +80,7 @@ export async function incluirIndicadoresDosLeads<T extends LeadComIndicacao>(
   }
 
   return leads.map((lead) => {
-    const nome = nomeRegistrado(lead) ?? nomesPorLead.get(lead.id);
+    const nome = nomesPorLead.get(lead.id) ?? nomesRegistrados.get(lead.id);
     return nome ? { ...lead, indicador_nome: nome } : lead;
   });
 }

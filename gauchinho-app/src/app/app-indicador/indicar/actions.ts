@@ -11,7 +11,7 @@ import { registrarParticipacaoEventoIndicador } from "@/lib/parceiros/participac
 export type NovaIndicacaoApp = {
   nome: string;
   telefone: string;
-  relacao: "AMIGO" | "FAMILIAR" | "CLIENTE" | "OUTROS";
+  relacao: "AMIGO" | "FAMILIAR" | "CLIENTE" | "SEGUIDOR" | "OUTROS";
   relacaoOutro?: string;
   produto: "IMOVEL" | "VEICULO" | "MOTO" | "FROTA";
   credito: number;

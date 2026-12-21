@@ -175,6 +175,7 @@ export async function proxy(request: NextRequest) {
             "/contratar",
             "/area-parceiro",
             "/indicar",
+            "/i",
             "/app-indicador",
             "/parceiros",
             "/eventos",

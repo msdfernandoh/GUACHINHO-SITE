@@ -9,6 +9,7 @@ describe("Fase 251 — programa de parceiros no domínio Racon", () => {
     const proxy = source("src/proxy.ts");
     expect(proxy).toContain('"/parceiros"');
     expect(proxy).toContain('"/app-indicador"');
+    expect(proxy).toMatch(/partnerOperationalPaths = \[[\s\S]*?"\/i",[\s\S]*?\];/);
     expect(proxy).toContain('"/manifest.webmanifest"');
     expect(proxy).not.toMatch(/matcher:[\s\S]*manifest\\\.webmanifest/);
   });

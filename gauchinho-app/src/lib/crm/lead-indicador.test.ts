@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { incluirIndicadoresDosLeads } from "./lead-indicador";
 
-it("recupera quem indicou no check-in padrão e no SPL na mesma lista", async () => {
+it("recupera quem indicou pelo programa de parceiros, no check-in e no SPL", async () => {
   const filtrarIds = vi.fn().mockReturnThis();
   const query = {
     select: vi.fn().mockReturnThis(),
@@ -15,11 +15,18 @@ it("recupera quem indicou no check-in padrão e no SPL na mesma lista", async ()
       ],
     }),
   };
-  const supabase = { from: vi.fn().mockReturnValue(query) } as unknown as
+  const programa = {
+    ...query,
+    returns: vi.fn().mockResolvedValue({
+      data: [{ lead_id: "link", indicador_nome_snapshot: " Fernanda " }],
+    }),
+  };
+  const supabase = { from: vi.fn((tabela) => tabela === "programa_indicacoes" ? programa : query) } as unknown as
     Parameters<typeof incluirIndicadoresDosLeads>[0];
 
   const leads = await incluirIndicadoresDosLeads(supabase, [
     { id: "padrao", origem: "site" },
+    { id: "link", origem: "site" },
     { id: "spl", origem: "spl_portfolio", dados_simulacao: { spl: { indicado_por: " Bruno " } } },
     { id: "convite", origem: "evento", parceiro_indicador_nome: "Carla" },
     { id: "manual", origem: "indicacao", parceiro_indicador_nome: "Daniel" },
@@ -29,7 +36,7 @@ it("recupera quem indicou no check-in padrão e no SPL na mesma lista", async ()
   ]);
 
   expect(filtrarIds).toHaveBeenCalledWith("lead_id", ["padrao", "convite"]);
-  expect(leads.map((lead) => lead.indicador_nome)).toEqual(["Ana", "Bruno", undefined, "Daniel", "Eva"]);
+  expect(leads.map((lead) => lead.indicador_nome)).toEqual(["Ana", "Fernanda", "Bruno", undefined, "Daniel", "Eva"]);
 });
 
 it("lê o histórico do check-in quando o banco ainda não tem a coluna lead_id nas indicações", async () => {
@@ -39,6 +46,7 @@ it("lê o histórico do check-in quando o banco ainda não tem a coluna lead_id 
     eq: vi.fn().mockReturnThis(),
     order: vi.fn().mockReturnThis(),
     returns: vi.fn()
+      .mockResolvedValueOnce({ data: [] })
       .mockResolvedValueOnce({ data: null, error: { code: "42703" } })
       .mockResolvedValueOnce({ data: [
         { lead_id: "legado", dados_evento: { indicador: " Ana " } },
@@ -52,7 +60,7 @@ it("lê o histórico do check-in quando o banco ainda não tem a coluna lead_id 
     { id: "direto", origem: "evento_checkin" },
   ]);
 
-  expect(from).toHaveBeenNthCalledWith(2, "eventos_site");
+  expect(from).toHaveBeenNthCalledWith(3, "eventos_site");
   expect(query.eq).toHaveBeenCalledWith("pagina", "evento_nps_sorteio");
   expect(leads.map((lead) => lead.indicador_nome)).toEqual(["Ana", undefined]);
 });

@@ -23,10 +23,10 @@ describe("validação conversacional do cadastro de parceiro", () => {
     expect(mensagemValidacaoEtapaCadastroParceiro(1, form, "GERADOR_POSSIBILIDADES")).toBeNull();
   });
 
-  it("explica que os últimos dígitos do CPF não devem ser digitados no campo de e-mail", () => {
+  it("orienta sobre o e-mail e a definição da senha na etapa final", () => {
     expect(
       mensagemValidacaoEtapaCadastroParceiro(1, { ...form, email: "066055" }, "GERADOR_POSSIBILIDADES"),
-    ).toContain("Informe seu e-mail neste campo");
+    ).toContain("Informe seu e-mail neste campo. Você vai definir a senha ao concluir o cadastro.");
   });
 
   it("informa o campo exato que falta em cada etapa", () => {

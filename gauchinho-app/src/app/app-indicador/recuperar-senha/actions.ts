@@ -26,7 +26,7 @@ export async function recuperarSenhaIndicadorPorCpfAction(
   }
   const [{ data: vinculo }, { data: indicador }, { data: usuario }] = await Promise.all([
     admin.from("empresa_usuarios").select("id").eq("empresa_id", tenant.empresaId)
-      .eq("usuario_id", participante.usuario_id).eq("ativo", true).maybeSingle(),
+      .eq("usuario_id", participante.usuario_id).eq("ativo", true).limit(1).maybeSingle(),
     admin.from("programa_indicadores").select("id").eq("empresa_id", tenant.empresaId)
       .eq("participante_id", participante.id).eq("ativo", true).maybeSingle(),
     admin.from("usuarios").select("email,ativo").eq("id", participante.usuario_id).maybeSingle(),
@@ -37,6 +37,6 @@ export async function recuperarSenhaIndicadorPorCpfAction(
 
   const emailForm = new FormData();
   emailForm.set("email", usuario.email);
-  const result = await solicitarRecuperacaoSenhaAction(null, emailForm);
+  const result = await solicitarRecuperacaoSenhaAction(null, emailForm, "parceiro");
   return result.ok ? { ok: true, message: mensagemGenerica } : result;
 }
