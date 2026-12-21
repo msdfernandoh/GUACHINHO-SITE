@@ -53,8 +53,11 @@ export type PainelFechamento = {
   receitasEventosDetalhes: Array<{ id: string; data: string; descricao: string; valor: number }>;
   resultadosMensais: Array<ReturnType<typeof calcularResultadoMensalSocios> & {
     mes: string;
-    entradas: number;
     receitaDaEmpresa: number;
+    repasses: number;
+    eventos: number;
+    outrasReceitas: number;
+    baseRateio: number;
     despesasEmpresa: number;
     impostosPagos: number;
     diferencaRepasses: number;
@@ -283,6 +286,15 @@ async function lerPainel(): Promise<PainelFechamento> {
     .filter((movimento) => movimento.tipo === "ENTRADA" && movimento.categoria === "RECEITA_EVENTO" && movimento.data_movimento >= inicioProximo && movimento.data_movimento <= hoje)
     .map((movimento) => ({ id: movimento.id, data: movimento.data_movimento, descricao: movimento.descricao || "Receita de evento", valor: arredondar(numero(movimento.valor)) }))
     .sort((a, b) => a.data.localeCompare(b.data));
+  const outrasReceitasPorMes = new Map<string, number>();
+  for (const movimento of movimentosRes.data || []) {
+    if (
+      movimento.tipo !== "ENTRADA" || movimento.categoria !== "RECEITA_DIVERSA"
+      || movimento.data_movimento < inicioProximo || movimento.data_movimento > hoje
+    ) continue;
+    const mes = movimento.data_movimento.slice(0, 7);
+    outrasReceitasPorMes.set(mes, (outrasReceitasPorMes.get(mes) || 0) + numero(movimento.valor));
+  }
   const resultadosMensais: PainelFechamento["resultadosMensais"] = [];
   const mesInicial = new Date(`${inicioProximo.slice(0, 7)}-01T00:00:00Z`);
   const cursor = new Date(`${hoje.slice(0, 7)}-01T00:00:00Z`);
@@ -295,6 +307,8 @@ async function lerPainel(): Promise<PainelFechamento> {
     const repasses = arredondar(repassesDetalhes.filter((r) => r.data.startsWith(mes)).reduce((s, r) => s + r.valor, 0));
     const impostosPagos = arredondar(impostosPagosDetalhes.filter((c) => c.pagoEm.startsWith(mes)).reduce((s, c) => s + c.valor, 0));
     const margem = arredondar(margemPorMes.get(mes) || 0);
+    const outrasReceitas = arredondar(outrasReceitasPorMes.get(mes) || 0);
+    const receitasComplementares = arredondar(eventos + outrasReceitas);
     const quadro = [...(sociosRes.data || [])]
       .sort((a, b) => a.nome.localeCompare(b.nome) || a.id.localeCompare(b.id))
       .map((socio) => ({
@@ -306,12 +320,15 @@ async function lerPainel(): Promise<PainelFechamento> {
       }));
     resultadosMensais.push({
       mes,
-      entradas: arredondar(repasses + eventos),
-      receitaDaEmpresa: arredondar(margem + eventos),
+      receitaDaEmpresa: arredondar(repasses + receitasComplementares),
+      repasses,
+      eventos,
+      outrasReceitas,
+      baseRateio: arredondar(margem + receitasComplementares),
       despesasEmpresa,
       impostosPagos,
       diferencaRepasses: arredondar(repasses - (vinculadosPorMes.get(mes) || 0)),
-      ...calcularResultadoMensalSocios(margem, eventos, despesasEmpresa, despesasPessoais, quadro),
+      ...calcularResultadoMensalSocios(margem, receitasComplementares, despesasEmpresa, despesasPessoais, quadro),
     });
   }
   const movimentosEmpresa = (movimentosRes.data || [])

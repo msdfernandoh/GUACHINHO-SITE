@@ -591,9 +591,10 @@ function TabelaResultadoMensal({ meses }: { meses: PainelFechamento["resultadosM
     <section id="resultado-mensal" className="space-y-4 rounded-3xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm md:p-6">
       <h2 className="text-xl font-black">Receitas, despesas e divisão entre os sócios</h2>
       <p className="max-w-3xl text-sm text-slate-600">
-        A receita da empresa soma a margem dos repasses conciliados e as receitas de eventos.
-        O resultado desconta as despesas pagas pela empresa e pelos sócios. O acerto de cada sócio
-        soma sua parcela do resultado ao reembolso do que pagou do próprio bolso.
+        A receita da empresa inclui o valor integral dos repasses recebidos, as receitas de eventos
+        e outras receitas. A base para rateio soma a margem dos repasses conciliados às receitas
+        de eventos e outras receitas. Dela saem as despesas operacionais pagas para calcular o
+        resultado a dividir. O acerto de cada sócio inclui o reembolso do que pagou do próprio bolso.
       </p>
       <div className="overflow-x-auto rounded-xl border border-slate-200">
         <table className="min-w-full text-sm">
@@ -601,8 +602,8 @@ function TabelaResultadoMensal({ meses }: { meses: PainelFechamento["resultadosM
           <thead className="bg-slate-50 text-slate-700">
             <tr>
               <th scope="col" className="px-4 py-3 text-left">Mês</th>
-              <th scope="col" className="px-4 py-3 text-right">Entradas brutas</th>
               <th scope="col" className="px-4 py-3 text-right">Receita da empresa</th>
+              <th scope="col" className="px-4 py-3 text-right">Base para rateio</th>
               <th scope="col" className="px-4 py-3 text-right">Despesas operacionais</th>
               <th scope="col" className="px-4 py-3 text-right">Resultado a dividir</th>
               {socios.map((socio) => (
@@ -625,8 +626,13 @@ function TabelaResultadoMensal({ meses }: { meses: PainelFechamento["resultadosM
                 <th scope="row" className="whitespace-nowrap px-4 py-3 text-left font-bold capitalize text-slate-950">
                   {mesLegivel(mes.mes)}
                 </th>
-                <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{brl(mes.entradas)}</td>
-                <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{brl(mes.receitaDaEmpresa)}</td>
+                <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
+                  <span className="font-bold">{brl(mes.receitaDaEmpresa)}</span>
+                  <span className="block text-xs text-slate-600">Repasses {brl(mes.repasses)}</span>
+                  {mes.eventos !== 0 && <span className="block text-xs text-slate-600">Eventos {brl(mes.eventos)}</span>}
+                  {mes.outrasReceitas !== 0 && <span className="block text-xs text-slate-600">Outras receitas {brl(mes.outrasReceitas)}</span>}
+                </td>
+                <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{brl(mes.baseRateio)}</td>
                 <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
                   {brl(mes.despesasEmpresa + mes.totalReembolsos + mes.reembolsoSemPagador)}
                   <span className="block text-xs text-slate-600">Empresa {brl(mes.despesasEmpresa)}</span>

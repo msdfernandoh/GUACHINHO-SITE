@@ -14,8 +14,10 @@ domínio. Contas já vinculadas confirmam com a senha atual. Relatório em
 
 A seção Olhar mês a mês do Fechamento dos Sócios ganhou a aba Fechamento da
 empresa. Despesas por categoria continua como aba inicial. A tabela tem uma
-linha por mês do corte aberto e uma coluna por sócio, com entradas brutas,
-receita da empresa, despesas pagas, rateio e reembolso. Comissões individuais
+linha por mês do corte aberto e uma coluna por sócio. A receita da empresa
+inclui repasses recebidos pelo valor integral, eventos e receitas diversas.
+A base para rateio soma a margem conciliada dos repasses às demais receitas.
+A tabela mostra despesas operacionais pagas, rateio e reembolso. Comissões individuais
 e retiradas permanecem no acerto dos sócios. Relatório em
 [Resultado mensal entre os sócios](relatorios-fases/RESULTADO-MENSAL-SOCIOS-2026-12-21.md).
 
