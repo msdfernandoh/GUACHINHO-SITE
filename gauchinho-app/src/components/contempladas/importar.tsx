@@ -9,6 +9,31 @@ import { brl, btnOuro, btnSec, Card, inputCls, MoneyInput, Sair } from "./ui";
 
 const descreve = (a: Acrescimo) => (a.valor > 0 ? (a.tipo === "PERCENTUAL" ? `${a.valor}% do crédito` : brl(a.valor)) : "sem ágio");
 
+async function prepararImagem(arquivo: File) {
+  const url = URL.createObjectURL(arquivo);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const escala = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * escala));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * escala));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("Não consegui preparar a imagem.");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    for (const qualidade of [0.85, 0.7, 0.55, 0.4]) {
+      const dataUrl = canvas.toDataURL("image/jpeg", qualidade);
+      if (dataUrl.length <= 900_000) return dataUrl;
+    }
+    throw new Error("Recorte a tabela para reduzir o tamanho da imagem.");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export function ImportarCotas({ usuario, agioPadrao: agioIni, agioAuto: autoIni, gerentes = [], ehDono = false }: { usuario: string; agioPadrao: Acrescimo; agioAuto: Acrescimo; gerentes?: { authUserId: string; nome: string; unidade: string | null }[]; ehDono?: boolean }) {
   const [gerente, setGerente] = useState("");
   const [agioPadrao, setAgioPadrao] = useState(agioIni);
@@ -37,6 +62,11 @@ export function ImportarCotas({ usuario, agioPadrao: agioIni, agioAuto: autoIni,
   const [lendo, setLendo] = useState<string | null>(null);
   const nomeAdm = gerente ? gerentes.find((g) => g.authUserId === gerente)?.nome ?? "administrador selecionado" : ehDono ? "suas" : "suas";
   const doAdm = gerente ? `do administrador ${nomeAdm}` : "suas (do administrador logado)";
+  const conferir = async (conteudo: string) => {
+    const r = await preverEnvioAction(conteudo, personalizado, gerente || null);
+    setPrevia(r);
+    setFora(modo === "TODAS" ? new Set() : new Set(r.flatMap((l, i) => (l.duplicada ? [i] : []))));
+  };
   const lerArquivo = async (f: File) => {
     setMsg(null);
     setPrevia(null);
@@ -61,35 +91,32 @@ export function ImportarCotas({ usuario, agioPadrao: agioIni, agioAuto: autoIni,
       setLendo(null);
       return;
     }
-    if (/^image\//.test(f.type)) {
-      setLendo("Lendo a imagem… pode levar alguns segundos.");
-      // Reduz a imagem no navegador (limite de envio ~1 MB) mantendo a tabela legível.
-      const dataUrl = await new Promise<string>((ok, erro) => {
-        const img = new Image();
-        img.onload = () => {
-          const escala = Math.min(1, 2000 / Math.max(img.width, img.height));
-          const cv = document.createElement("canvas");
-          cv.width = Math.round(img.width * escala);
-          cv.height = Math.round(img.height * escala);
-          const ctx = cv.getContext("2d");
-          if (!ctx) return erro(new Error("canvas"));
-          ctx.fillStyle = "#fff";
-          ctx.fillRect(0, 0, cv.width, cv.height);
-          ctx.drawImage(img, 0, 0, cv.width, cv.height);
-          let q = 0.85;
-          let url = cv.toDataURL("image/jpeg", q);
-          while (url.length > 900_000 && q > 0.4) { q -= 0.1; url = cv.toDataURL("image/jpeg", q); }
-          URL.revokeObjectURL(img.src);
-          ok(url);
-        };
-        img.onerror = erro;
-        img.src = URL.createObjectURL(f);
-      });
-      const r = await lerImagemCotasAction(dataUrl);
-      setLendo(null);
-      if (!r.ok) { setMsg(`⚠️ ${r.erro}`); return; }
-      setTexto(r.texto);
-      setMsg("✅ Texto gerado pela leitura da imagem. Confira os valores, escolha abaixo o que fazer com as cotas que já estão no portal e clique em Conferir.");
+    if (/^image\/(png|jpeg|webp)$/.test(f.type) || /\.(png|jpe?g|webp)$/i.test(f.name)) {
+      setLendo("Lendo a imagem…");
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const r = await Promise.race([
+          prepararImagem(f).then(lerImagemCotasAction),
+          new Promise<never>((_, rejeitar) => {
+            timer = setTimeout(() => rejeitar(new Error("A leitura demorou além do esperado. Tente novamente ou envie a planilha.")), 48_000);
+          }),
+        ]);
+        if (!r.ok) throw new Error(r.erro);
+        setTexto(r.texto);
+        setMsg("Confira o texto extraído e as cotas selecionadas antes de enviar.");
+        start(async () => {
+          try {
+            await conferir(r.texto);
+          } catch {
+            setMsg("O texto da imagem foi extraído. Clique em Conferir para montar a prévia.");
+          }
+        });
+      } catch (e) {
+        setMsg(e instanceof Error ? e.message : "Falha ao ler a imagem. Tente novamente ou envie a planilha.");
+      } finally {
+        clearTimeout(timer);
+        setLendo(null);
+      }
       return;
     }
     setMsg("⚠️ Envie uma planilha (.xlsx, .xls, .csv) ou uma imagem (PNG, JPG, WEBP).");
@@ -105,12 +132,13 @@ export function ImportarCotas({ usuario, agioPadrao: agioIni, agioAuto: autoIni,
           <span className="text-slate-600">Logado: <b className="text-slate-900">{usuario}</b></span>
           <Sair />
         </div>
+        <fieldset disabled={!!lendo || pend}>
         <label className="mb-2 flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-3 text-sm hover:bg-slate-100">
           <span><b>Enviar arquivo</b> · planilha (.xlsx, .csv) ou foto/print da tabela</span>
           <span className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-[#0047bb] shadow-sm">Escolher</span>
           <input type="file" className="hidden" accept=".xlsx,.xls,.csv,image/png,image/jpeg,image/webp" onChange={(e) => { const f = e.target.files?.[0]; if (f) void lerArquivo(f); e.target.value = ""; }} />
         </label>
-        {lendo && <p className="mb-2 rounded-lg bg-blue-50 p-2 text-sm text-blue-800">{lendo}</p>}
+        {lendo && <p role="status" className="mb-2 rounded-lg bg-blue-50 p-2 text-sm text-blue-800">{lendo}</p>}
         <textarea
           ref={editor}
           className={`${inputCls} h-64 font-mono text-xs`}
@@ -206,7 +234,13 @@ export function ImportarCotas({ usuario, agioPadrao: agioIni, agioAuto: autoIni,
           ))}
         </fieldset>
         <div className="mt-4 grid grid-cols-2 gap-2">
-          <button className={btnSec} disabled={!texto.trim() || pend} onClick={() => start(async () => { const r = await preverEnvioAction(texto, personalizado, gerente || null); setPrevia(r); setFora(modo === "TODAS" ? new Set() : new Set(r.flatMap((l, i) => (l.duplicada ? [i] : [])))); })}>Conferir</button>
+          <button className={btnSec} disabled={!texto.trim() || pend} onClick={() => start(async () => {
+            try {
+              await conferir(texto);
+            } catch (e) {
+              setMsg(e instanceof Error ? e.message : "Não foi possível conferir a lista.");
+            }
+          })}>Conferir</button>
           <button className={btnOuro} disabled={(!validas.length && modo !== "VENDER_FORA") || !previa || pend}
             onClick={() => start(async () => {
               const cats = [...new Set(validas.map((l) => (l.cota?.tipo === "automovel" ? "veículos" : "imóveis")))].join(" e ");
@@ -218,7 +252,8 @@ export function ImportarCotas({ usuario, agioPadrao: agioIni, agioAuto: autoIni,
             {pend ? "Enviando…" : `Enviar ${validas.length || ""}`}
           </button>
         </div>
-        {msg && <p className="mt-3 text-sm">{msg}</p>}
+        </fieldset>
+        {msg && <p role="status" className="mt-3 text-sm">{msg}</p>}
       </Card>
 
       <Card className="overflow-x-auto">

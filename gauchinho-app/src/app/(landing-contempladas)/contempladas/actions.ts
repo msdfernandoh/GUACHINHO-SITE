@@ -778,7 +778,7 @@ export async function lerImagemCotasAction(dataUrl: string) {
   return resultado(async () => {
     await exigirGerencia();
     if (!/^data:image\/(png|jpe?g|webp);base64,/.test(dataUrl ?? "")) throw new Error("Envie a imagem em PNG, JPG ou WEBP.");
-    if (dataUrl.length > 8_000_000) throw new Error("Imagem muito grande (máx. ~6 MB).");
+    if (dataUrl.length > 900_000) throw new Error("Imagem muito grande para leitura. Recorte a tabela e tente novamente.");
     const texto = await lerImagemComIa(dataUrl);
     if (!texto) throw new Error("Nenhuma carta encontrada na imagem.");
     return { texto };
@@ -786,11 +786,28 @@ export async function lerImagemCotasAction(dataUrl: string) {
 }
 
 const PROMPT_IMAGEM =
-  "Você lê tabelas/listas de cartas de consórcio contempladas em imagens. Responda SOMENTE com uma linha por carta, sem título e sem comentários, neste formato exato:\n" +
-  "Administradora: <nome> | Tipo: <imovel|veiculo> | Crédito: R$ <valor> | Entrada: R$ <valor> | Prazo: <nº de parcelas> | Parcela: R$ <valor> | Saldo Devedor: R$ <valor> | Vencimento: <como está na imagem> | Comissão: R$ <valor>\n" +
-  "Use valores no formato brasileiro (R$ 311.000,00). Omita o campo que não existir na imagem. Se o tipo não estiver na linha, use o título da tabela. Não invente cartas que não estão na imagem.";
+  "Transcreva a tabela de cotas da imagem. Responda somente com uma linha por cota, na ordem da imagem, sem títulos e sem comentários.\n" +
+  "Nº: <número da linha> | Administradora: <nome> | Tipo: <imovel|veiculo> | Crédito: R$ <valor> | Entrada: R$ <valor> | Prazo: <quantidade> | Parcela: R$ <valor> | Saldo Devedor: R$ <valor> | Vencimento: <como aparece> | Comissão: R$ <valor> | Transferência: R$ <valor>\n" +
+  "Mantenha linhas numeradas distintas mesmo com valores iguais. PCL é a quantidade de parcelas e VALOR PARCE é o valor mensal. " +
+  "Se OBS contiver a administradora, como RANDON ou RACON, use esse nome. Use o tipo do título da tabela quando estiver ausente na linha. " +
+  "Preserve o mês em códigos como jan/F, dez/B e fev/J. Use valores brasileiros. Omita valores ausentes ou ilegíveis. Não calcule nem invente campos.";
 
 const limparTexto = (t: string) => t.replace(/```[a-z]*\n?|```/g, "").trim();
+
+async function tentarLeituraImagem<T>(url: string, init: RequestInit, provedor: string, extrair: (json: T) => string) {
+  try {
+    const res = await fetch(url, { ...init, signal: AbortSignal.timeout(14_000) });
+    if (!res.ok) {
+      console.warn("[contempladas/imagem]", provedor, res.status);
+      return "";
+    }
+    const texto = limparTexto(extrair(await res.json() as T));
+    return lerCotasTexto(texto, { tipo: "FIXO", valor: 0 }).some((linha) => linha.cota) ? texto : "";
+  } catch (e) {
+    console.warn("[contempladas/imagem]", provedor, e instanceof Error ? e.name : "falha");
+    return "";
+  }
+}
 
 /** Gemini (plano gratuito do Google AI Studio) primeiro; OpenAI se estiver configurada. */
 async function lerImagemComIa(dataUrl: string): Promise<string> {
@@ -798,28 +815,25 @@ async function lerImagemComIa(dataUrl: string): Promise<string> {
   const gemini = process.env.GEMINI_API_KEY?.trim();
   if (gemini) {
     // Vários modelos do plano gratuito: se um estiver sobrecarregado (503) ou indisponível, tenta o próximo.
-    const modelos = [process.env.GEMINI_MODEL?.trim(), "gemini-3.8-flash", "gemini-flash-latest", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-flash-lite-latest"].filter(Boolean) as string[];
-    for (const modelo of [...new Set(modelos)]) {
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modelo}:generateContent`, {
+    const modeloPreferido = process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
+    const modelos = [modeloPreferido, modeloPreferido === "gemini-3.5-flash-lite" ? "gemini-3.1-flash-lite" : "gemini-3.5-flash-lite"];
+    for (const modelo of modelos) {
+      const texto = await tentarLeituraImagem<{ candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] }>(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelo)}:generateContent`, {
         method: "POST",
         headers: { "x-goog-api-key": gemini, "Content-Type": "application/json" },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: PROMPT_IMAGEM }] },
-          contents: [{ role: "user", parts: [{ text: "Extraia as cartas desta imagem." }, { inline_data: { mime_type: mime, data: b64 } }] }],
+          contents: [{ role: "user", parts: [{ text: "Extraia as cartas desta imagem." }, { inlineData: { mimeType: mime, data: b64 } }] }],
           generationConfig: { temperature: 0, maxOutputTokens: 8000 },
         }),
-      });
-      if (!res.ok) {
-        console.error("[contempladas/imagem] gemini", modelo, res.status, (await res.text()).slice(0, 300));
-        continue;
-      }
-      const j = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-      return limparTexto((j.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join(""));
+      }, modelo, (j) => (j.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? "").join(""));
+      if (texto) return texto;
     }
   }
   const openai = process.env.OPENAI_API_KEY?.trim();
   if (openai) {
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
+    const texto = await tentarLeituraImagem<{ choices?: { message?: { content?: string } }[] }>("https://api.openai.com/v1/chat/completions", {
       method: "POST",
       headers: { Authorization: `Bearer ${openai}`, "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -831,11 +845,8 @@ async function lerImagemComIa(dataUrl: string): Promise<string> {
           { role: "user", content: [{ type: "text", text: "Extraia as cartas desta imagem." }, { type: "image_url", image_url: { url: dataUrl } }] },
         ],
       }),
-    });
-    if (res.ok) {
-      const j = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-      return limparTexto(j.choices?.[0]?.message?.content ?? "");
-    }
+    }, "openai", (j) => j.choices?.[0]?.message?.content ?? "");
+    if (texto) return texto;
   }
   if (!gemini && !openai) throw new Error("Leitura de imagem não configurada (falta a chave GEMINI_API_KEY). Use o texto ou a planilha.");
   throw new Error("Não foi possível ler a imagem agora. Tente de novo ou use a planilha.");

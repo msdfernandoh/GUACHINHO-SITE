@@ -1,5 +1,13 @@
 # ARQUITETURA MASTER SAAS MULTIEMPRESA — GAUCHINHO SITE
 
+### Leitura de fotos e prévia de cotas (21/12/2026)
+
+Em `/contempladas/importar`, a leitura de imagens tem tempo limite no
+navegador e em cada serviço de visão. Após a extração, o portal preenche
+o texto editável e abre a prévia para conferência. O importador reconhece
+as colunas abreviadas das tabelas de veículos da Randon e Racon.
+Relatório em [Leitura de imagem de cotas](relatorios-fases/LEITURA-IMAGEM-COTAS-2026-12-21.md).
+
 ### Importação e inativação de cotas do Portal de Contempladas (21/12/2026)
 
 O painel Master de importação permite ajustar a mensagem, conferir a prévia

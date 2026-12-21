@@ -114,7 +114,7 @@ function lerLinhasComBarras(texto: string): LinhaLida[] | null {
     const f = campos(l);
     const credito = numero(f("credito"));
     const entrada = numero(f("entrada"));
-    const prazo = numero(f("prazo"));
+    const prazo = numero(f("prazo", "pcl"));
     if (!credito || entrada == null || !prazo) return { cota: null, erro: "Crédito, entrada ou prazo não encontrado.", texto: l.trim() };
     const adm = (f("administradora", "adm") ?? "racon").trim().toLowerCase().replace(/[^a-zà-ú\s]/gi, "").trim() || "racon";
     const comissao = numero(f("comiss")) ?? 0;
@@ -198,7 +198,7 @@ function lerPlanilhaComTitulos(texto: string): LinhaLida[] | null {
   const linhas = texto.split(/\r?\n/).filter((l) => l.trim());
   const iTitulo = linhas.findIndex((l) => {
     const n = sem(l);
-    return n.includes("credito") && n.includes("entrada") && n.includes("prazo");
+    return n.includes("credito") && n.includes("entrada") && (n.includes("prazo") || /\bpcl\b/.test(n));
   });
   if (iTitulo < 0) return null;
   const separar = (l: string) => (l.includes("\t") ? l.split("\t") : l.split(/\s{2,}|;/)).map((c) => c.trim());
@@ -209,13 +209,14 @@ function lerPlanilhaComTitulos(texto: string): LinhaLida[] | null {
     tipo: col("tipo"),
     credito: col("credito"),
     entrada: col("entrada"),
-    prazo: col("prazo"),
-    parcela: col("parcela"),
+    prazo: col("prazo", "pcl"),
+    parcela: col("parcela", "valor parce"),
     saldo: col("saldo"),
     venc: col("venc"),
     comissao: col("comiss"),
     transf: col("transf"),
   };
+  const obs = titulos.indexOf("obs");
   // "Vencimento parcela" contém "parcela": a coluna de parcela é a que não é o vencimento.
   if (c.parcela === c.venc) c.parcela = titulos.findIndex((t, i) => t.includes("parcela") && i !== c.venc);
   const cabecalho = linhas.slice(0, iTitulo).join(" ");
@@ -236,7 +237,7 @@ function lerPlanilhaComTitulos(texto: string): LinhaLida[] | null {
     return [
       {
         cota: {
-          administradora: (c.adm >= 0 && cel[c.adm] ? cel[c.adm] : "racon").toLowerCase(),
+          administradora: (cel[c.adm] || (/^(randon|racon)$/i.test(cel[obs] ?? "") ? cel[obs] : "racon")).toLowerCase(),
           tipo: tipoCel ? (/ve[ií]c|auto|moto|caminh|pesad/i.test(tipoCel) ? "automovel" : "imovel") : tipoGeral,
           credito,
           entrada_original: entrada,
