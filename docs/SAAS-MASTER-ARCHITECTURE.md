@@ -10,6 +10,15 @@ comissão. O cadastro público permite definir senha e abre a sessão no mesmo
 domínio. Contas já vinculadas confirmam com a senha atual. Relatório em
 [Link de indicação e primeiro acesso](relatorios-fases/PARCEIROS-LINK-CURTO-E-PRIMEIRO-ACESSO-2026-12-21.md).
 
+### Resultado mensal entre os sócios (21/12/2026)
+
+A seção Olhar mês a mês do Fechamento dos Sócios ganhou a aba Fechamento da
+empresa. Despesas por categoria continua como aba inicial. A tabela tem uma
+linha por mês do corte aberto e uma coluna por sócio, com entradas brutas,
+receita da empresa, despesas pagas, rateio e reembolso. Comissões individuais
+e retiradas permanecem no acerto dos sócios. Relatório em
+[Resultado mensal entre os sócios](relatorios-fases/RESULTADO-MENSAL-SOCIOS-2026-12-21.md).
+
 ### Escopo do robô de contemplações
 
 O robô coleta resultados de todo grupo à venda, com cota de cliente ou com

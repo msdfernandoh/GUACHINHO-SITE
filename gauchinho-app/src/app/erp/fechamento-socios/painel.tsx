@@ -583,12 +583,103 @@ function TabelaDesempenho({
   );
 }
 
+type AbaFechamento = "despesas" | "vendas" | "empresa";
+
+function TabelaResultadoMensal({ meses }: { meses: PainelFechamento["resultadosMensais"] }) {
+  const socios = meses[0]?.socios || [];
+  return (
+    <section id="resultado-mensal" className="space-y-4 rounded-3xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm md:p-6">
+      <h2 className="text-xl font-black">Receitas, despesas e divisão entre os sócios</h2>
+      <p className="max-w-3xl text-sm text-slate-600">
+        A receita da empresa soma a margem dos repasses conciliados e as receitas de eventos.
+        O resultado desconta as despesas pagas pela empresa e pelos sócios. O acerto de cada sócio
+        soma sua parcela do resultado ao reembolso do que pagou do próprio bolso.
+      </p>
+      <div className="overflow-x-auto rounded-xl border border-slate-200">
+        <table className="min-w-full text-sm">
+          <caption className="sr-only">Resultado mensal e acerto sem comissões individuais</caption>
+          <thead className="bg-slate-50 text-slate-700">
+            <tr>
+              <th scope="col" className="px-4 py-3 text-left">Mês</th>
+              <th scope="col" className="px-4 py-3 text-right">Entradas brutas</th>
+              <th scope="col" className="px-4 py-3 text-right">Receita da empresa</th>
+              <th scope="col" className="px-4 py-3 text-right">Despesas operacionais</th>
+              <th scope="col" className="px-4 py-3 text-right">Resultado a dividir</th>
+              {socios.map((socio) => (
+                <th key={socio.id} scope="col" className="min-w-32 px-4 py-3 text-right">
+                  {socio.nome}
+                  <span className="block font-normal">{socio.percentual}%</span>
+                </th>
+              ))}
+              <th scope="col" className="min-w-40 px-4 py-3 text-left">Conferência</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {!meses.length && (
+              <tr>
+                <td colSpan={6} className="px-4 py-4 text-slate-600">Ainda não há meses no corte aberto.</td>
+              </tr>
+            )}
+            {meses.map((mes) => (
+              <tr key={mes.mes} className="align-top">
+                <th scope="row" className="whitespace-nowrap px-4 py-3 text-left font-bold capitalize text-slate-950">
+                  {mesLegivel(mes.mes)}
+                </th>
+                <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{brl(mes.entradas)}</td>
+                <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">{brl(mes.receitaDaEmpresa)}</td>
+                <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
+                  {brl(mes.despesasEmpresa + mes.totalReembolsos + mes.reembolsoSemPagador)}
+                  <span className="block text-xs text-slate-600">Empresa {brl(mes.despesasEmpresa)}</span>
+                  <span className="block text-xs text-slate-600">Pessoais {brl(mes.totalReembolsos + mes.reembolsoSemPagador)}</span>
+                </td>
+                <td className={`whitespace-nowrap px-4 py-3 text-right font-bold tabular-nums ${mes.resultado < 0 ? "text-rose-700" : "text-slate-950"}`}>
+                  {brl(mes.resultado)}
+                </td>
+                {mes.socios.map((socio) => (
+                  <td key={socio.id} className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
+                    {socio.acerto === null ? "—" : (
+                      <>
+                        <p className={`font-semibold ${socio.acerto < 0 ? "text-rose-700" : "text-emerald-800"}`}>
+                          {socio.acerto === 0 ? brl(0) : `${socio.acerto < 0 ? "A cobrir" : "A receber"} ${brl(Math.abs(socio.acerto))}`}
+                        </p>
+                        <p className="text-xs text-slate-600">Rateio {brl(socio.rateio ?? 0)}</p>
+                        {socio.reembolso > 0 && <p className="text-xs text-slate-600">Reembolso {brl(socio.reembolso)}</p>}
+                      </>
+                    )}
+                  </td>
+                ))}
+                <td className="space-y-2 px-4 py-3">
+                  {!mes.quadroValido && <p className="text-xs text-amber-800">Confira o percentual dos sócios.</p>}
+                  {Math.abs(mes.diferencaRepasses) > 0.01 && (
+                    <p className="text-xs font-semibold text-amber-800">
+                      Provisório · diferença de {brl(Math.abs(mes.diferencaRepasses))} na conciliação dos repasses.
+                    </p>
+                  )}
+                  {mes.reembolsoSemPagador > 0 && (
+                    <p className="text-xs font-semibold text-amber-800">
+                      Identifique quem pagou {brl(mes.reembolsoSemPagador)} em despesas pessoais.
+                    </p>
+                  )}
+                  {mes.impostosPagos > 0 && <p className="text-xs text-slate-600">Impostos pagos {brl(mes.impostosPagos)}</p>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-slate-600">
+        Impostos pagos saem da reserva fiscal. Comissões individuais e retiradas anteriores constam no acerto dos sócios.
+      </p>
+    </section>
+  );
+}
+
 export function PainelFechamentoSocios({
   dados,
   abaInicial = "despesas",
 }: {
   dados: PainelFechamento;
-  abaInicial?: "despesas" | "vendas";
+  abaInicial?: AbaFechamento;
 }) {
   const router = useRouter();
   const [pendente, iniciar] = useTransition();
@@ -602,7 +693,7 @@ export function PainelFechamentoSocios({
   const [retornoTransferencia, setRetornoTransferencia] = useState<Record<string, { ok: boolean; mensagem: string }>>({});
   const [erroAporte, setErroAporte] = useState("");
   const [erroMetas, setErroMetas] = useState("");
-  const [aba, setAba] = useState<"despesas" | "vendas">(abaInicial);
+  const [aba, setAba] = useState<AbaFechamento>(abaInicial);
   const [listaDespesa, setListaDespesa] = useState<string | null>(null);
   const [listaComissao, setListaComissao] = useState<string | null>(null);
   const [resumoAberto, setResumoAberto] = useState<string | null>(null);
@@ -979,10 +1070,24 @@ export function PainelFechamentoSocios({
             >
               Consultores e vendas
             </button>
+            <button
+              type="button"
+              onClick={() => setAba("empresa")}
+              aria-pressed={aba === "empresa"}
+              className={`flex-1 rounded-lg px-3 py-2 text-sm font-black ${aba === "empresa" ? "bg-white text-indigo-950 shadow-sm" : "text-slate-600"}`}
+            >
+              Fechamento da empresa
+            </button>
           </div>
         </div>
 
-        {aba === "despesas" ? (
+        {aba === "empresa" && (
+          <div className="p-5">
+            <TabelaResultadoMensal meses={dados.resultadosMensais} />
+          </div>
+        )}
+
+        {aba === "despesas" && (
           <div className="p-5">
             <section className="mb-5 rounded-2xl border border-amber-200 bg-amber-50 p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1193,7 +1298,8 @@ export function PainelFechamentoSocios({
               Editar teto das categorias
             </Link>
           </div>
-        ) : (
+        )}
+        {aba === "vendas" && (
           <div id="detalhe-consultores" className="p-5">
             <div className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-950">
               <strong>Como ler:</strong> venda é contrato confirmado e crédito
