@@ -591,8 +591,9 @@ function TabelaResultadoMensal({ meses }: { meses: PainelFechamento["resultadosM
     <section id="resultado-mensal" className="space-y-4 rounded-3xl border border-slate-200 bg-white p-5 text-slate-900 shadow-sm md:p-6">
       <h2 className="text-xl font-black">Receitas, despesas e divisão entre os sócios</h2>
       <p className="max-w-3xl text-sm text-slate-600">
-        O resultado a dividir é o total de entradas menos as saídas e os impostos pagos.
-        Os impostos identificados nas saídas aparecem na coluna Impostos e entram uma vez no cálculo.
+        O resultado a dividir soma as entradas e desconta as saídas sem impostos.
+        O ERP baixa as guias marcadas para uso da reserva fiscal no controle da reserva.
+        A coluna Impostos pagos mostra esses pagamentos para conferência.
       </p>
       <div className="overflow-x-auto rounded-xl border border-slate-200">
         <table className="min-w-full text-sm">
@@ -643,7 +644,7 @@ function TabelaResultadoMensal({ meses }: { meses: PainelFechamento["resultadosM
                   {!mes.quadroValido && <p className="text-xs text-amber-800">Confira o percentual dos sócios.</p>}
                   {mes.impostosSemSaida > 0 && (
                     <p className="text-xs text-amber-800">
-                      Impostos pagos sem saída vinculada: {brl(mes.impostosSemSaida)}.
+                      Impostos pagos sem saída no caixa da empresa: {brl(mes.impostosSemSaida)}.
                     </p>
                   )}
                 </td>

@@ -61,7 +61,7 @@ export function calcularResultadoMensalSocios(
     && Math.abs(socios.reduce((total, socio) => total + socio.percentual, 0) - 100) < 0.0001;
 
   return Array.from(meses, ([mes, totais]) => {
-    const resultado = totais.entradas - totais.saidas - totais.impostos;
+    const resultado = totais.entradas - totais.saidas;
     let rateado = 0;
     return {
       mes,

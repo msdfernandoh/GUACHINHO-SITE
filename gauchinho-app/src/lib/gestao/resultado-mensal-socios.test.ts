@@ -7,7 +7,7 @@ describe("fechamento mensal pelo caixa da empresa", () => {
     { id: "2", nome: "Fernando", percentual: 50 },
   ];
 
-  it("desconta uma vez o imposto vinculado e inclui a guia paga fora da conta", () => {
+  it("mantém os impostos pagos fora do rateio e exibe a guia vinculada uma vez", () => {
     const [mes] = calcularResultadoMensalSocios(
       [
         { tipo: "ENTRADA", valor: 24891.40, data_movimento: "2026-11-10", caixa_movimento_id: "entrada" },
@@ -28,8 +28,8 @@ describe("fechamento mensal pelo caixa da empresa", () => {
       saidas: 3500,
       impostos: 1000,
       impostosSemSaida: 100,
-      resultado: 20391.40,
+      resultado: 21391.40,
     });
-    expect(mes.socios.map((socio) => socio.rateio)).toEqual([10195.70, 10195.70]);
+    expect(mes.socios.map((socio) => socio.rateio)).toEqual([10695.70, 10695.70]);
   });
 });

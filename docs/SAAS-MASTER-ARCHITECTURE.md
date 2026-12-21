@@ -26,9 +26,9 @@ domínio. Contas já vinculadas confirmam com a senha atual. Relatório em
 A seção Olhar mês a mês do Fechamento dos Sócios ganhou a aba Fechamento da
 empresa. Despesas por categoria continua como aba inicial. A tabela tem uma
 linha por mês do corte aberto e uma coluna por sócio. O resultado desconta
-das entradas as saídas e os impostos pagos, com rateio pelo quadro societário.
-Saídas vinculadas a guias são exibidas na coluna de impostos e deduzidas uma
-vez. Despesas pessoais e reembolsos permanecem no acerto dos sócios. Relatório em
+das entradas as saídas sem impostos, com rateio pelo quadro societário.
+Guias marcadas baixam da reserva fiscal. Os pagamentos identificados como
+impostos aparecem na tabela para conferência. Despesas pessoais e reembolsos permanecem no acerto dos sócios. Relatório em
 [Resultado mensal entre os sócios](relatorios-fases/RESULTADO-MENSAL-SOCIOS-2026-12-21.md).
 
 ### Escopo do robô de contemplações

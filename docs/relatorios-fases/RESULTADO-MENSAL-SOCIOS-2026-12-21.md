@@ -6,14 +6,16 @@ categoria**, e **Consultores e vendas** continua disponível. A nova aba
 também pode ser aberta diretamente com `?aba=empresa`.
 
 A tabela apresenta uma linha por mês do corte corrente. O resultado soma as
-entradas das contas da empresa e desconta as saídas e os impostos pagos.
-Guias vinculadas a saídas são exibidas em Impostos pagos e deduzidas uma vez.
-Guias pagas sem saída vinculada são identificadas na conferência. Os
+entradas das contas da empresa e desconta as saídas sem impostos. Os impostos
+pagos aparecem na tabela para conferência. As guias marcadas para uso da
+reserva têm baixa no controle da reserva fiscal. Guias pagas sem saída no
+caixa da empresa ficam sinalizadas. Os
 percentuais cadastrados definem a parcela do resultado de cada sócio.
 Despesas pessoais e reembolsos continuam no acerto dos sócios.
 
 A conferência identificou R$ 9.680,25 de impostos em setembro, já vinculados
-a duas saídas da conta Gauchinho Empresa. Em novembro, R$ 24.891,40 de entradas
+a duas saídas da conta Gauchinho Empresa e marcados para baixar da reserva.
+Em novembro, R$ 24.891,40 de entradas
 menos R$ 3.500,00 de saídas resultam em R$ 21.391,40, ou R$ 10.695,70 por sócio.
 
 
