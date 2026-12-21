@@ -1,5 +1,12 @@
 # ARQUITETURA MASTER SAAS MULTIEMPRESA — GAUCHINHO SITE
 
+### Saldo devedor ausente no Portal de Contempladas (21/12/2026)
+
+A importação e a leitura do catálogo do portal calculam o saldo devedor
+ausente ou zerado multiplicando o prazo pelo valor da parcela, com
+arredondamento em centavos. O saldo positivo informado tem prioridade.
+Relatório em [Saldo devedor das contempladas](relatorios-fases/SALDO-DEVEDOR-CONTEMPLADAS-2026-12-21.md).
+
 ### Leitura de fotos e prévia de cotas (21/12/2026)
 
 Em `/contempladas/importar`, a leitura de imagens tem tempo limite no

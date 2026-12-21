@@ -35,6 +35,12 @@ export type Combinacao = {
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
+export function resolverSaldoDevedor(saldo: number, prazo: number, parcela: number): number {
+  if (saldo > 0) return saldo;
+  if (!Number.isInteger(prazo) || prazo <= 0 || !Number.isFinite(parcela) || parcela <= 0) return 0;
+  return r2(prazo * parcela);
+}
+
 export function resumirCombinacao(cotas: CotaMotor[]): Combinacao {
   const credito = cotas.reduce((s, c) => s + c.credito, 0);
   const entrada = cotas.reduce((s, c) => s + c.entrada, 0);

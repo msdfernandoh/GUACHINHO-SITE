@@ -28,6 +28,7 @@ describe("leitura da tabela de veículos", () => {
     expect(cotas).toHaveLength(15);
     expect(cotas.every((linha) => linha.erro === null && linha.cota?.tipo === "automovel")).toBe(true);
     expect(cotas[2].cota).toMatchObject({ administradora: "randon", parcela: 3648.56, vencimento_mes: 1 });
+    expect(cotas[2].cota?.saldo_devedor).toBe(186076.56);
     expect(cotas.slice(3, 6).map((linha) => linha.cota?.credito)).toEqual([165000, 165000, 165000]);
     expect(cotas[8].cota?.vencimento_mes).toBe(12);
     expect(cotas[14].cota).toMatchObject({ administradora: "racon", prazo: 56, parcela: 1561, vencimento_mes: 2 });
@@ -36,7 +37,16 @@ describe("leitura da tabela de veículos", () => {
   it("preserva o mês abreviado na resposta do leitor de imagem", () => {
     const texto = "Nº: 8 | Administradora: Randon | Tipo: veículo | Crédito: R$ 106.300,00 | Entrada: R$ 46.000,00 | Prazo: 36 | Parcela: R$ 2.464,13 | Vencimento: fev/F";
     expect(lerCotasTexto(texto, semAgio)[0].cota).toMatchObject({
-      administradora: "randon", entrada: 46000, prazo: 36, parcela: 2464.13, vencimento_mes: 2,
+      administradora: "randon", entrada: 46000, prazo: 36, parcela: 2464.13, vencimento_mes: 2, saldo_devedor: 88708.68,
     });
+  });
+
+  it("usa a soma das parcelas para saldo vazio ou zero e conserva o saldo informado", () => {
+    const texto = [
+      "Administradora: RACON | Tipo: imóvel | Crédito: 561.000 | Entrada: 272.440 | Prazo: 190 | Parcela: 3.392",
+      "Administradora: RACON | Tipo: imóvel | Crédito: 611.000 | Entrada: 94.440 | Prazo: 29 | Parcela: 26.643 | Saldo Devedor: 0",
+      "Administradora: RACON | Tipo: imóvel | Crédito: 765.000 | Entrada: 325.600 | Prazo: 141 | Parcela: 6.283 | Saldo Devedor: 886.000",
+    ].join("\n");
+    expect(lerCotasTexto(texto, semAgio).map((linha) => linha.cota?.saldo_devedor)).toEqual([644480, 772647, 886000]);
   });
 });

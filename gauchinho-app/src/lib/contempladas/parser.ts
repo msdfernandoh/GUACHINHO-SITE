@@ -1,7 +1,7 @@
 import { ajustarMensagemCartas, parseCartaWhatsAppText, PRAZO_CARTA, separarMensagensWhatsApp } from "@/lib/cartas/parser";
 import { parseBrazilianNumber } from "@/lib/utils/format";
 import type { Acrescimo } from "./motor";
-import { valorAcrescimo } from "./motor";
+import { resolverSaldoDevedor, valorAcrescimo } from "./motor";
 
 export type CotaLida = {
   administradora: string;
@@ -317,7 +317,12 @@ export function lerCotasTexto(textoBruto: string, acrescimo: Acrescimo | ((tipo:
     const extra = valorAcrescimo(x.cota.credito, agioDe(x.cota.tipo));
     return {
       ...x,
-      cota: { ...x.cota, entrada_acrescimo: extra, entrada: Math.round((x.cota.entrada_original + extra) * 100) / 100 },
+      cota: {
+        ...x.cota,
+        saldo_devedor: resolverSaldoDevedor(x.cota.saldo_devedor, x.cota.prazo, x.cota.parcela),
+        entrada_acrescimo: extra,
+        entrada: Math.round((x.cota.entrada_original + extra) * 100) / 100,
+      },
     };
   });
 }

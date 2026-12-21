@@ -4,7 +4,7 @@ import { colaboracaoDoVendedor } from "@/lib/contempladas/acesso";
 import { randomBytes } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { CotaLida } from "./parser";
-import type { Acrescimo, CotaMotor } from "./motor";
+import { resolverSaldoDevedor, type Acrescimo, type CotaMotor } from "./motor";
 
 const db = () => createAdminClient({ noStore: true });
 
@@ -214,7 +214,7 @@ export async function listarCotas(empresaId: string, opts: { incluirVendidas?: b
     entrada_acrescimo: num(c.entrada_acrescimo),
     prazo: c.prazo,
     parcela: num(c.parcela),
-    saldo_devedor: num(c.saldo_devedor),
+    saldo_devedor: resolverSaldoDevedor(num(c.saldo_devedor), c.prazo, num(c.parcela)),
     vencimento_mes: c.vencimento_mes,
     comissao_parceiro: num(c.comissao_parceiro),
     comissao_fixada: Boolean(c.comissao_fixada),
