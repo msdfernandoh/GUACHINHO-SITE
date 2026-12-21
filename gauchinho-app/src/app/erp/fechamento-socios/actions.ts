@@ -12,6 +12,7 @@ import { calcularComissaoRecebida, calcularTransferenciasSocio } from "@/lib/ges
 import { lerFiscalParticipante } from "@/lib/erp/comissoes-fiscal-extrato";
 import { obterHojeCuiaba } from "@/lib/erp/conta-corrente-periodos";
 import { carregarDuplicidadesEmpresa } from "@/lib/financeiro/contas-duplicadas-server";
+import type { FechamentoSimplesEntrada } from "@/lib/gestao/fechamento-simples";
 
 const numero = (valor: unknown) => Number(valor || 0);
 const arredondar = (valor: number) => Math.round(valor * 100) / 100;
@@ -76,6 +77,8 @@ export type PainelFechamento = {
   socios: Array<{ id: string; nome: string; percentual: number; comissaoGuardada: number; transferenciasRealizadas: number; impostoGerado: number; comissaoGuardadaMensal: Array<{ competencia: string; valor: number; itens: Array<{ descricao: string; cliente: string; valor: number; status: string }> }>; comissaoFuturaMensal: Array<{ competencia: string; valor: number; itens: Array<{ descricao: string; cliente: string; valor: number; status: string }> }>; adiantamentoPessoal: number; saldoAnterior: number }>;
   bloqueios: string[];
   fechamentos: Array<{ id: string; periodo_inicio: string; periodo_fim: string; created_at: string; demonstrativo: FechamentoCalculado }>;
+  simples: FechamentoSimplesEntrada;
+  despesasSimples: Record<string, Array<{ id: string; descricao: string; fornecedor: string | null; valor: number; data: string; centro: string; quemPagou: string; imposto: boolean }>>;
 };
 
 async function lerPainel(): Promise<PainelFechamento> {
@@ -345,6 +348,55 @@ async function lerPainel(): Promise<PainelFechamento> {
     const repasses = (recebimentosRes.data || []).filter((r) => String(r.data_recebimento || "").slice(0, 7) === mes).reduce((soma, r) => soma + numero(valorRepassePorRecebimento.get(r.id)), 0);
     return { mes, consultoresAtivos: participantesAteMes, novosConsultores: novos, vendas: vendasMes.length, creditoVendido: arredondar(vendasMes.reduce((soma, venda) => soma + numero(venda.valor_credito), 0)), repassesGerados: arredondar(repasses) };
   });
+  const categoriasEntradaSimples = new Set(["REPASSE_ADMINISTRADORA", "RECEITA_DIVERSA", "RECEITA_EVENTO"]);
+  const mesesSimples = new Map<string, FechamentoSimplesEntrada["meses"][number]>();
+  const mesSimples = (mes: string) => {
+    const atual = mesesSimples.get(mes) || { mes, entrou: 0, saiuEmpresa: 0, pagoBolso: {}, comissao: {} };
+    mesesSimples.set(mes, atual);
+    return atual;
+  };
+  for (const movimento of movimentosBancariosEmpresa) {
+    if (movimento.data_movimento < inicioProximo || movimento.data_movimento > hoje) continue;
+    if (movimento.tipo === "ENTRADA" && categoriasEntradaSimples.has(movimento.categoria)) mesSimples(movimento.data_movimento.slice(0, 7)).entrou += numero(movimento.valor);
+    if (movimento.tipo === "SAIDA" && movimento.categoria === "DESPESA") mesSimples(movimento.data_movimento.slice(0, 7)).saiuEmpresa += numero(movimento.valor);
+  }
+  const socioPorUsuario = new Map((sociosRes.data || []).map((socio) => [socio.usuario_id, socio.id]));
+  for (const conta of contasPagas) {
+    const socioId = conta.pago_pessoalmente ? socioPorUsuario.get(conta.socio_pagador_usuario_id) : undefined;
+    if (!socioId || conta.pago_em! < inicioProximo || conta.pago_em! > hoje) continue;
+    const mes = mesSimples(conta.pago_em!.slice(0, 7));
+    mes.pagoBolso[socioId] = numero(mes.pagoBolso[socioId]) + numero(conta.valor);
+  }
+  for (const socio of socios) {
+    for (const item of socio.comissaoGuardadaMensal) {
+      const mes = mesSimples(item.competencia);
+      mes.comissao[socio.id] = numero(mes.comissao[socio.id]) + item.valor;
+    }
+  }
+  const nomeSocioPorUsuario = new Map((sociosRes.data || []).map((socio) => [socio.usuario_id, String(socio.nome)]));
+  const despesasSimples: PainelFechamento["despesasSimples"] = {};
+  for (const conta of contasPagas) {
+    if (conta.pago_em! < inicioProximo || conta.pago_em! > hoje) continue;
+    const mes = conta.pago_em!.slice(0, 7);
+    (despesasSimples[mes] ||= []).push({
+      id: conta.id,
+      descricao: conta.descricao,
+      fornecedor: conta.fornecedor || null,
+      valor: arredondar(numero(conta.valor)),
+      data: conta.pago_em!,
+      centro: centros.get(conta.centro_custo_id)?.nome || "Sem categoria",
+      quemPagou: conta.pago_pessoalmente ? `Do bolso de ${nomeSocioPorUsuario.get(conta.socio_pagador_usuario_id) || "sócio"}` : "Empresa",
+      imposto: Boolean(conta.retirar_reserva_impostos || centrosFiscal.has(conta.centro_custo_id)),
+    });
+  }
+  for (const itens of Object.values(despesasSimples)) itens.sort((x, y) => x.data.localeCompare(y.data) || x.descricao.localeCompare(y.descricao));
+  const simples: FechamentoSimplesEntrada = {
+    socios: quadro,
+    meses: Array.from(mesesSimples.values()).sort((a, b) => a.mes.localeCompare(b.mes)),
+    reservaImpostos: Math.max(0, numero(dadosSocios.reservaImpostosControle.saldoReserva)),
+    reservaConsultores: arredondar(Array.from(comissoesPorPessoa.values()).filter((item) => item.papel === "CONSULTOR").reduce((soma, item) => soma + item.reservada, 0)),
+    retiradas: Object.fromEntries(socios.map((socio) => [socio.id, socio.transferenciasRealizadas])),
+  };
   const inicioMes = `${hoje.slice(0, 7)}-01`;
   const metasAtuais = (metasRes.data || []).filter((meta) => meta.data_inicio <= hoje && meta.data_fim >= inicioMes);
   const meta = (indicador: string) => numero(metasAtuais.find((item) => item.indicador === indicador)?.valor_meta);
@@ -383,6 +435,8 @@ async function lerPainel(): Promise<PainelFechamento> {
     socios,
     bloqueios,
     fechamentos: cortes,
+    simples,
+    despesasSimples,
   };
 }
 

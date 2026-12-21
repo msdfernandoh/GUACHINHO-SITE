@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { efetivarTransferenciaSocio } from "./transferencia-actions";
+import { FechamentoSimplesPainel } from "./fechamento-simples";
 import { calcularFechamentoSocios } from "@/lib/gestao/fechamento-socios";
 import {
   registrarAporteProprioSocio,
@@ -823,6 +824,7 @@ export function PainelFechamentoSocios({
         <p className="mt-1 text-sm">Os lançamentos suspeitos aparecem em vermelho. Os valores continuam no cálculo até a decisão de manter ou excluir.</p>
         <Link href="/erp/contas-pagar#possiveis-repetidas" className="mt-2 inline-block font-bold underline">Conferir em Contas a pagar</Link>
       </aside>}
+      <FechamentoSimplesPainel dados={dados} />
       <section className="rounded-3xl border border-indigo-200 bg-white p-6 shadow-sm">
         <h2 className="text-xl font-black text-slate-950">Posição da empresa e dos sócios</h2>
         <p className="mt-2 text-sm text-slate-600">Toda comissão vinculada a repasse recebido entra como crédito do sócio, conferida ou não. O dinheiro permanece na empresa até a transferência efetiva.</p>

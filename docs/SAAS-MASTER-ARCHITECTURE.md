@@ -5342,3 +5342,6 @@ O executor considera o limite cadastrado para o percentual do fixo. Veja o [ajus
 ### Filtro por grupo em Lances e Estratégias
 
 O seletor usa os grupos das cotas que o usuário pode ver e pode ser combinado com os demais filtros. Veja o [relatório do filtro](relatorios-fases/LANCES-FILTRO-POR-GRUPO-2026-12-07.md).
+### Fechamento mensal simples (21/12/2026)
+
+`/erp/fechamento-socios` ganhou no topo um bloco simples, com Entrou/Saiu/Sobrou por mês e duas formas de divisão: meio a meio, ou cada sócio com a comissão das próprias vendas e o restante 50/50. Despesas pagas do bolso contam como saída do mês e voltam ao sócio no acerto; reservas de impostos e de consultores saem antes da divisão. Cálculo em `src/lib/gestao/fechamento-simples.ts`. Relatório: `docs/relatorios-fases/FECHAMENTO-SIMPLES-SOCIOS-2026-12-21.md`.
