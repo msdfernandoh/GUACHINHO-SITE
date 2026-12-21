@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { agioGerenteAction, desfazerLoteAction, enviarCotasAction, lerImagemCotasAction, listarLotesAction, preverEnvioAction } from "@/app/(landing-contempladas)/contempladas/actions";
+import { agioGerenteAction, cadastrarOrigemCotasAction, desfazerLoteAction, enviarCotasAction, lerImagemCotasAction, listarLotesAction, preverEnvioAction } from "@/app/(landing-contempladas)/contempladas/actions";
 import type { LinhaPrevia } from "@/app/(landing-contempladas)/contempladas/actions";
 import type { Acrescimo } from "@/lib/contempladas/motor";
+import type { OrigemContempladas } from "@/lib/contempladas/repo";
 import { ajustarMensagemCartas } from "@/lib/cartas/parser";
 import { brl, btnOuro, btnSec, Card, inputCls, MoneyInput, Sair } from "./ui";
 
@@ -34,8 +35,19 @@ async function prepararImagem(arquivo: File) {
   }
 }
 
-export function ImportarCotas({ usuario, agioPadrao: agioIni, agioAuto: autoIni, gerentes = [], ehDono = false }: { usuario: string; agioPadrao: Acrescimo; agioAuto: Acrescimo; gerentes?: { authUserId: string; nome: string; unidade: string | null }[]; ehDono?: boolean }) {
+export function ImportarCotas({ usuario, agioPadrao: agioIni, agioAuto: autoIni, gerentes = [], ehDono = false, origensIniciais }: {
+  usuario: string;
+  agioPadrao: Acrescimo;
+  agioAuto: Acrescimo;
+  gerentes?: { authUserId: string; nome: string; unidade: string | null }[];
+  ehDono?: boolean;
+  origensIniciais: OrigemContempladas[];
+}) {
   const [gerente, setGerente] = useState("");
+  const [origens, setOrigens] = useState(origensIniciais);
+  const [origemSigla, setOrigemSigla] = useState("");
+  const [novaOrigem, setNovaOrigem] = useState<OrigemContempladas | null>(null);
+  const [avisoOrigem, setAvisoOrigem] = useState<string | null>(null);
   const [agioPadrao, setAgioPadrao] = useState(agioIni);
   const [agioAuto, setAgioAuto] = useState(autoIni);
   const [texto, setTexto] = useState("");
@@ -62,6 +74,25 @@ export function ImportarCotas({ usuario, agioPadrao: agioIni, agioAuto: autoIni,
   const [lendo, setLendo] = useState<string | null>(null);
   const nomeAdm = gerente ? gerentes.find((g) => g.authUserId === gerente)?.nome ?? "administrador selecionado" : ehDono ? "suas" : "suas";
   const doAdm = gerente ? `do administrador ${nomeAdm}` : "suas (do administrador logado)";
+  const escopoOrigem = origemSigla ? `da origem ${origemSigla}` : "sem origem cadastrada";
+  const cadastrarOrigem = () => {
+    if (!novaOrigem) return;
+    start(async () => {
+      setAvisoOrigem(null);
+      try {
+        const r = await cadastrarOrigemCotasAction(novaOrigem.nome, novaOrigem.sigla);
+        if (!r.ok) {
+          setAvisoOrigem(r.erro);
+          return;
+        }
+        setOrigens((atuais) => [...atuais.filter((o) => o.sigla !== r.origem.sigla), r.origem].sort((a, b) => a.nome.localeCompare(b.nome)));
+        setOrigemSigla(r.origem.sigla);
+        setNovaOrigem(null);
+      } catch {
+        setAvisoOrigem("Não foi possível cadastrar a origem. Tente novamente.");
+      }
+    });
+  };
   const conferir = async (conteudo: string) => {
     const r = await preverEnvioAction(conteudo, personalizado, gerente || null);
     setPrevia(r);
@@ -172,6 +203,32 @@ export function ImportarCotas({ usuario, agioPadrao: agioIni, agioAuto: autoIni,
           </label>
         )}
 
+        <div className="mt-4 space-y-2 rounded-xl border border-slate-200 p-3">
+          <label htmlFor="origem-cotas" className="block text-sm font-semibold">Origem das cotas deste envio</label>
+          <div className="flex flex-wrap items-center gap-2">
+            <select id="origem-cotas" className={`${inputCls} flex-1`} value={origemSigla} onChange={(e) => setOrigemSigla(e.target.value)}>
+              <option value="">Sem origem</option>
+              {origens.map((origem) => <option key={origem.sigla} value={origem.sigla}>{origem.sigla} · {origem.nome}</option>)}
+            </select>
+            <button type="button" className={btnSec} onClick={() => {
+              setNovaOrigem(novaOrigem ? null : { nome: "", sigla: "" });
+              setAvisoOrigem(null);
+            }}>{novaOrigem ? "Cancelar cadastro" : "Cadastrar origem"}</button>
+          </div>
+          {novaOrigem && (
+            <div className="grid gap-2 sm:grid-cols-[1fr_8rem_auto] sm:items-end">
+              <label className="text-xs font-semibold">Nome da origem
+                <input className={inputCls} value={novaOrigem.nome} maxLength={100} onChange={(e) => setNovaOrigem({ ...novaOrigem, nome: e.target.value })} />
+              </label>
+              <label className="text-xs font-semibold">Sigla
+                <input className={inputCls} value={novaOrigem.sigla} maxLength={10} onChange={(e) => setNovaOrigem({ ...novaOrigem, sigla: e.target.value.toUpperCase() })} />
+              </label>
+              <button type="button" className={btnOuro} disabled={!novaOrigem.nome.trim() || !novaOrigem.sigla.trim()} onClick={cadastrarOrigem}>Salvar origem</button>
+            </div>
+          )}
+          {avisoOrigem && <p role="alert" className="text-xs text-red-700">{avisoOrigem}</p>}
+        </div>
+
         <p className="mt-4 text-sm font-semibold">Ágio na entrada</p>
         <label className="mt-2 flex items-center gap-2 text-sm">
           <input type="checkbox" className="h-5 w-5 accent-[#0047bb]" checked={usarPadrao} onChange={(e) => { setUsarPadrao(e.target.checked); mudou(); }} />
@@ -217,7 +274,7 @@ export function ImportarCotas({ usuario, agioPadrao: agioIni, agioAuto: autoIni,
         )}
         <fieldset className="mt-4 space-y-2">
           <legend className="mb-1 font-semibold">E as cotas {doAdm} que já estão no portal?</legend>
-          <p className="text-xs text-slate-500">Vale só para as cotas {gerente ? `de ${nomeAdm}` : "do administrador deste envio"}. Cotas de outros administradores não mudam.</p>
+          <p className="text-xs text-slate-500">A atualização vale para as cotas {gerente ? `de ${nomeAdm}` : "do administrador deste envio"} {escopoOrigem}.</p>
           {([
             ["NOVAS", "Incluir só as cotas novas e manter as demais", "As cotas que já estão no portal continuam como estão. Cotas repetidas da lista ficam de fora."],
             ["VENDER_FORA", "Incluir só as novas e marcar como vendidas as que não estão na lista", "Use quando a lista é a tabela completa e atualizada. Vale só para a categoria da lista (imóveis ou veículos): o que dessa categoria ainda estiver disponível e não aparecer nela vira vendida."],
@@ -244,8 +301,8 @@ export function ImportarCotas({ usuario, agioPadrao: agioIni, agioAuto: autoIni,
           <button className={btnOuro} disabled={(!validas.length && modo !== "VENDER_FORA") || !previa || pend}
             onClick={() => start(async () => {
               const cats = [...new Set(validas.map((l) => (l.cota?.tipo === "automovel" ? "veículos" : "imóveis")))].join(" e ");
-              if (modo === "VENDER_FORA" && !confirm(`Só ${cats}: as cotas de ${cats} disponíveis ${doAdm} que não estão nesta lista serão marcadas como vendidas. As outras categorias não mudam. Continuar?`)) return;
-              const r = await enviarCotasAction(texto, personalizado, gerente || null, comissaoLote, [...fora], modo);
+              if (modo === "VENDER_FORA" && !confirm(`As cotas disponíveis de ${cats} ${doAdm}, ${escopoOrigem}, que ficaram fora da lista serão marcadas como vendidas. Continuar?`)) return;
+              const r = await enviarCotasAction(texto, personalizado, gerente || null, comissaoLote, [...fora], modo, origemSigla || null);
               setMsg(r.ok ? `✅ ${r.incluidas} cotas incluídas.${r.vendidasFora ? ` ${r.vendidasFora} marcada(s) como vendida(s).` : ""}` : `⚠️ ${r.erro}`);
               if (r.ok) { setTexto(""); setPrevia(null); recarregarLotes(); }
             })}>
@@ -257,7 +314,7 @@ export function ImportarCotas({ usuario, agioPadrao: agioIni, agioAuto: autoIni,
       </Card>
 
       <Card className="overflow-x-auto">
-        <p className="mb-2 text-sm font-semibold">Prévia {previa ? `· ${validas.length} para incluir de ${previa.length}` : ""}</p>
+        <p className="mb-2 text-sm font-semibold">Prévia {previa ? `· ${validas.length} para incluir de ${previa.length}` : ""}{previa && origemSigla ? ` · Origem ${origemSigla}` : ""}</p>
         {duplicadas > 0 && (
           <p className="mb-2 rounded-lg bg-amber-50 p-2 text-xs text-amber-900">
             ⚠ {duplicadas} cota(s) idêntica(s) a uma que já está no portal (mesma administradora, crédito, prazo e entrada). Ficaram desmarcadas: marque só se quiser incluir mesmo assim.
@@ -297,7 +354,7 @@ export function ImportarCotas({ usuario, agioPadrao: agioIni, agioAuto: autoIni,
           {lotes.map((l, i) => (
             <div key={l.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
               <span>
-                <b>{new Date(l.criadoEm).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</b> · {l.quantidade} cota(s) {l.tipos && `de ${l.tipos}`}{l.dono ? ` · ${l.dono}` : ""}
+                <b>{new Date(l.criadoEm).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</b> · {l.quantidade} cota(s) {l.tipos && `de ${l.tipos}`}{l.dono ? ` · ${l.dono}` : ""}{l.origemSigla ? ` · Origem ${l.origemSigla}` : ""}
                 {i === 0 && !l.desfeitoEm && <span className="ml-2 rounded bg-[#0047bb]/10 px-1.5 py-0.5 text-[10px] font-bold text-[#0047bb]">ÚLTIMO</span>}
                 <span className="block text-xs text-slate-500">
                   {l.desfeitoEm ? `Desfeito em ${new Date(l.desfeitoEm).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}` : `${l.disponiveis} disponível(is)${l.travadas ? ` · ${l.travadas} reservada(s)/vendida(s) ficam` : ""}`}

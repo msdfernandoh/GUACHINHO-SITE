@@ -1,5 +1,13 @@
 # ARQUITETURA MASTER SAAS MULTIEMPRESA — GAUCHINHO SITE
 
+### Origens de cotas contempladas por empresa (21/12/2026)
+
+Em `/contempladas/importar`, a gerência cadastra origens por nome e sigla
+e escolhe a origem do envio. A migration 365 vincula a sigla à cota e ao
+lote na empresa ativa. O painel interno mostra nome e sigla e filtra
+as cotas por origem. Revisões de lista respeitam a origem selecionada.
+Relatório em [Origens de cotas contempladas](relatorios-fases/ORIGENS-COTAS-CONTEMPLADAS-2026-12-21.md).
+
 ### Saldo devedor ausente no Portal de Contempladas (21/12/2026)
 
 A importação e a leitura do catálogo do portal calculam o saldo devedor

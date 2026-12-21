@@ -11,6 +11,7 @@ const db = () => createAdminClient({ noStore: true });
 export const BUCKET_COMPROVANTES = "contempladas-comprovantes";
 
 export type CotaPortal = CotaMotor & {
+  origem_sigla?: string | null;
   status: "DISPONIVEL" | "RESERVADA" | "VENDIDA" | "INATIVA";
   entrada_original: number;
   entrada_acrescimo: number;
@@ -179,7 +180,7 @@ async function expirarPreReservas(empresaId: string) {
 /** Escopo de gerência: undefined = todas (dono do portal); string = só as cotas desse gerente. */
 export type Escopo = string | undefined;
 
-export async function listarCotas(empresaId: string, opts: { incluirVendidas?: boolean; dono?: Escopo; vendidasRecentesDias?: number } = {}): Promise<CotaPortal[]> {
+export async function listarCotas(empresaId: string, opts: { incluirVendidas?: boolean; dono?: Escopo; vendidasRecentesDias?: number; incluirOrigem?: boolean } = {}): Promise<CotaPortal[]> {
   await expirarPreReservas(empresaId);
   let q = db()
     .from("contempladas_cotas")
@@ -206,6 +207,7 @@ export async function listarCotas(empresaId: string, opts: { incluirVendidas?: b
   return (cotas ?? []).map((c) => ({
     id: c.id,
     codigo: c.codigo,
+    ...(opts.incluirOrigem ? { origem_sigla: c.origem_sigla ?? null } : {}),
     administradora: c.administradora,
     tipo: c.tipo,
     credito: num(c.credito),
@@ -258,6 +260,7 @@ export async function importarCotas(params: {
   texto: string;
   donoAuthId: string;
   donoNome: string;
+  origemSigla?: string | null;
   /** Dono do portal também substitui as cotas antigas sem gerente. */
   incluirSemDono: boolean;
   /** Comissão da revenda definida neste envio (sobrepõe a da tabela). */
@@ -275,6 +278,7 @@ export async function importarCotas(params: {
       texto_original: params.texto.slice(0, 50000),
       dono_auth_id: params.donoAuthId,
       dono_nome: params.donoNome,
+      origem_sigla: params.origemSigla ?? null,
     })
     .select("id")
     .single();
@@ -300,6 +304,7 @@ export async function importarCotas(params: {
     status: "DISPONIVEL",
     dono_auth_id: params.donoAuthId,
     dono_nome: params.donoNome,
+    origem_sigla: params.origemSigla ?? null,
     ...(params.comissaoLote
       ? {
           comissao_parceiro:
@@ -843,7 +848,7 @@ export async function acharDuplicadas(empresaId: string, cotas: { administradora
 export async function listarLotes(empresaId: string, dono?: Escopo) {
   let q = db()
     .from("contempladas_lotes")
-    .select("id,created_at,quantidade,dono_nome,desfeito_em")
+    .select("id,created_at,quantidade,dono_nome,desfeito_em,origem_sigla")
     .eq("empresa_id", empresaId)
     .order("created_at", { ascending: false })
     .limit(8);
@@ -859,6 +864,7 @@ export async function listarLotes(empresaId: string, dono?: Escopo) {
       criadoEm: l.created_at as string,
       quantidade: Number(l.quantidade),
       dono: (l.dono_nome as string) ?? null,
+      origemSigla: (l.origem_sigla as string) ?? null,
       desfeitoEm: (l.desfeito_em as string) ?? null,
       disponiveis: minhas.filter((c) => c.status === "DISPONIVEL").length,
       travadas: minhas.filter((c) => c.status === "RESERVADA" || c.status === "VENDIDA").length,
@@ -943,6 +949,7 @@ export async function venderForaDaLista(
   lista: { administradora: string; credito: number; prazo: number; entrada_original: number; tipo: "imovel" | "automovel" }[],
   por: { authId: string; nome: string; vendedor?: string | null },
   soConfirmar = false,
+  origemSigla: string | null = null,
 ) {
   const chave = (c: { administradora: string; credito: number; prazo: number; entrada_original: number }) =>
     `${String(c.administradora).toLowerCase()}|${Math.round(num(c.credito) * 100)}|${c.prazo}|${Math.round(num(c.entrada_original) * 100)}`;
@@ -952,6 +959,7 @@ export async function venderForaDaLista(
   if (!tipos.length) return 0;
   let q = db().from("contempladas_cotas").select("id,administradora,credito,prazo,entrada_original,dono_auth_id").eq("empresa_id", empresaId).eq("status", "DISPONIVEL").in("tipo", tipos);
   q = donoAuthId ? (incluirSemDono ? q.or(`dono_auth_id.eq.${donoAuthId},dono_auth_id.is.null`) : q.eq("dono_auth_id", donoAuthId)) : q.is("dono_auth_id", null);
+  q = origemSigla ? q.eq("origem_sigla", origemSigla) : q.is("origem_sigla", null);
   const { data } = await q;
   const confirmadas = (data ?? []).filter((c) => naLista.has(chave(c as never))).map((c) => c.id as string);
   if (confirmadas.length) await db().from("contempladas_cotas").update({ updated_at: new Date().toISOString() }).in("id", confirmadas);
@@ -960,4 +968,29 @@ export async function venderForaDaLista(
   if (!ids.length) return 0;
   await mudarStatusCotas(empresaId, ids, "VENDIDA", undefined, { authId: por.authId, nome: por.nome, vendedor: por.vendedor || por.nome });
   return ids.length;
+}
+
+export type OrigemContempladas = { sigla: string; nome: string };
+
+export async function listarOrigensContempladas(empresaId: string): Promise<OrigemContempladas[]> {
+  const { data, error } = await db().from("contempladas_origens").select("sigla,nome").eq("empresa_id", empresaId).order("nome");
+  if (error) throw new Error("Não foi possível carregar as origens.");
+  return data ?? [];
+}
+
+export async function buscarOrigemContempladas(empresaId: string, sigla: string): Promise<OrigemContempladas | null> {
+  const { data, error } = await db().from("contempladas_origens").select("sigla,nome").eq("empresa_id", empresaId).eq("sigla", sigla).maybeSingle();
+  if (error) throw new Error("Não foi possível conferir a origem escolhida.");
+  return data;
+}
+
+export async function cadastrarOrigemContempladas(empresaId: string, origem: OrigemContempladas) {
+  const { error } = await db().from("contempladas_origens").insert({ empresa_id: empresaId, ...origem });
+  if (error?.code === "23505") {
+    const existente = await buscarOrigemContempladas(empresaId, origem.sigla);
+    if (existente?.nome === origem.nome) return existente;
+    throw new Error("Essa sigla já está vinculada a outra origem.");
+  }
+  if (error) throw new Error("Não foi possível cadastrar a origem.");
+  return origem;
 }

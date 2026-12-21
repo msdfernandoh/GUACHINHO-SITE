@@ -76,6 +76,20 @@ async function agioDoEnvio(empresaId: string, a: acesso.Acesso, personalizado: A
 
 export type LinhaPrevia = LinhaLida & { duplicada: { codigo: string; status: string; dono: string | null; noTexto?: boolean } | null };
 
+export async function cadastrarOrigemCotasAction(nomeInformado: string, siglaInformada: string) {
+  return resultado(async () => {
+    const { empresaId } = await exigirGerencia();
+    const nome = String(nomeInformado ?? "").trim().replace(/\s+/g, " ");
+    const sigla = String(siglaInformada ?? "").trim().toUpperCase();
+    if (nome.length < 2 || nome.length > 100) throw new Error("Informe um nome entre 2 e 100 caracteres.");
+    if (!/^[A-Z0-9]{2,10}$/.test(sigla)) throw new Error("Use de 2 a 10 letras sem acento ou números na sigla.");
+    const origem = await repo.cadastrarOrigemContempladas(empresaId, { sigla, nome });
+    revalidatePath("/contempladas/importar");
+    revalidatePath("/contempladas/painel");
+    return { origem };
+  });
+}
+
 /** Prévia do envio com aviso de cota idêntica (já no portal ou repetida no próprio texto). */
 export async function preverEnvioAction(texto: string, personalizado: Acrescimo | null = null, gerenteId: string | null = null): Promise<LinhaPrevia[]> {
   const { empresaId, a } = await exigirGerencia();
@@ -104,9 +118,12 @@ export async function enviarCotasAction(
   ignorar: number[] = [],
   /** VENDER_FORA: cotas disponíveis do administrador que não estão na lista viram vendidas. */
   modo: "NOVAS" | "VENDER_FORA" | "TODAS" = "NOVAS",
+  origemSigla: string | null = null,
 ) {
   return resultado(async () => {
     const { empresaId, a } = await exigirGerencia();
+    const origem = origemSigla ? await repo.buscarOrigemContempladas(empresaId, origemSigla) : null;
+    if (origemSigla && !origem) throw new Error("Escolha uma origem cadastrada nesta empresa.");
     const dono = await donoDoEnvio(empresaId, a, gerenteId);
     const agio = await agioDoEnvio(empresaId, a, personalizado, gerenteId);
     const fora = new Set(ignorar);
@@ -125,12 +142,17 @@ export async function enviarCotasAction(
       texto,
       donoAuthId: dono.authUserId,
       donoNome: dono.nome,
+      origemSigla: origem?.sigla ?? null,
       incluirSemDono: a.papel === "DONO" && dono.proprio,
     });
     // Só mexe nas cotas do administrador deste envio: as que vieram na lista ganham a data de atualização.
     const naLista = lidas.flatMap((l) => (l.cota ? [l.cota] : []));
-    const vendidasFora = await repo.venderForaDaLista(empresaId, dono.authUserId, a.papel === "DONO" && dono.proprio, naLista, { authId: a.authUserId, nome: a.nome, vendedor: dono.nome }, modo !== "VENDER_FORA");
+    const vendidasFora = await repo.venderForaDaLista(
+      empresaId, dono.authUserId, a.papel === "DONO" && dono.proprio, naLista,
+      { authId: a.authUserId, nome: a.nome, vendedor: dono.nome }, modo !== "VENDER_FORA", origem?.sigla ?? null,
+    );
     revalidatePath("/contempladas");
+    revalidatePath("/contempladas/painel");
     return { ...r, vendidasFora };
   });
 }

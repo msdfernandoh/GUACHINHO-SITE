@@ -20,7 +20,7 @@ import {
   permissaoEnvioAction,
   salvarPerfilAction,
   statusCotaAction, ocultarComissaoMembroAction } from "@/app/(landing-contempladas)/contempladas/actions";
-import type { ConfigContempladas, CotaPortal } from "@/lib/contempladas/repo";
+import type { ConfigContempladas, CotaPortal, OrigemContempladas } from "@/lib/contempladas/repo";
 import type { Acrescimo } from "@/lib/contempladas/motor";
 import { ConfigEditor } from "./config-editor";
 import { Comissoes } from "./comissoes";
@@ -69,6 +69,7 @@ export function Painel(props: {
   logoUrl: string | null;
   reservas: Reserva[];
   cotas: CotaPortal[];
+  origens: OrigemContempladas[];
   config: ConfigContempladas | null;
   stats: { simulacoes: number; preReservas: number; reservasPix: number; vendidas: number };
   propostas: Proposta[];
@@ -116,6 +117,11 @@ export function Painel(props: {
   const [convite, setConvite] = useState<string | null>(null);
   const porId = new Map(props.cotas.map((c) => [c.id, c]));
   const [filtroCota, setFiltroCota] = useState<"DISPONIVEL" | "RESERVADA" | "VENDIDA" | "TODAS">("DISPONIVEL");
+  const [filtroOrigem, setFiltroOrigem] = useState("");
+  const cotasDaOrigem = filtroOrigem
+    ? props.cotas.filter((c) => (c.origem_sigla ?? "-") === filtroOrigem)
+    : props.cotas;
+  const nomesOrigens = new Map(props.origens.map((origem) => [origem.sigla, origem.nome]));
   const aPagar = props.comissoes.filter((c) => c.status === "PENDENTE" && (props.papel === "DONO" || c.donoAuthId === props.authUserId)).length;
   const aReceber = props.comissoes.filter((c) => c.status === "PAGO" && c.revendaAuthId === props.authUserId).length;
   // Dono aprova todos; o administrador de cotas aprova as revendas.
@@ -213,15 +219,24 @@ export function Painel(props: {
             </Card>
           )}
 
+          {props.origens.length > 0 && (
+            <label className="block max-w-xs text-sm font-semibold">Origem
+              <select className={inputCls} value={filtroOrigem} onChange={(e) => setFiltroOrigem(e.target.value)}>
+                <option value="">Todas as origens</option>
+                <option value="-">Sem origem</option>
+                {props.origens.map((origem) => <option key={origem.sigla} value={origem.sigla}>{origem.sigla} · {origem.nome}</option>)}
+              </select>
+            </label>
+          )}
           <div className="flex flex-wrap gap-1">
             {([["DISPONIVEL", "Disponíveis"], ["RESERVADA", "Em análise"], ["VENDIDA", "Vendidas"], ["TODAS", "Todas"]] as const).map(([k, l]) => (
               <button key={k} onClick={() => setFiltroCota(k)} className={`rounded-lg px-3 py-1.5 text-xs font-bold ${filtroCota === k ? "bg-[#0a2a66] text-white" : "bg-white text-slate-600 ring-1 ring-slate-200"}`}>
-                {l} ({k === "TODAS" ? props.cotas.length : props.cotas.filter((c) => c.status === k).length})
+                {l} ({k === "TODAS" ? cotasDaOrigem.length : cotasDaOrigem.filter((c) => c.status === k).length})
               </button>
             ))}
           </div>
 
-          {props.cotas.filter((c) => filtroCota === "TODAS" || c.status === filtroCota).map((c) => (
+          {cotasDaOrigem.filter((c) => filtroCota === "TODAS" || c.status === filtroCota).map((c) => (
             <Card key={c.id} className="!p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -229,6 +244,9 @@ export function Painel(props: {
                   <div>
                     <p className="text-lg font-black text-[#0a2a66]">{brl(c.credito)}</p>
                     <p className="text-xs text-slate-500">{c.codigo} · <span className="capitalize">{c.administradora}</span> · {c.tipo === "automovel" ? "Veículo" : "Imóvel"}{c.dono_nome ? ` · Unidade ${c.dono_nome}` : ""}</p>
+                    {c.origem_sigla && (
+                      <p className="mt-1 text-xs text-slate-600">Origem <b>{c.origem_sigla}</b>{nomesOrigens.get(c.origem_sigla) ? ` · ${nomesOrigens.get(c.origem_sigla)}` : ""}</p>
+                    )}
                   </div>
                 </div>
                 <span className={`rounded-lg px-2 py-1 text-xs font-bold ${c.status === "VENDIDA" ? "bg-slate-200 text-slate-700" : c.status === "RESERVADA" ? "bg-amber-100 text-amber-800" : "bg-emerald-100 text-emerald-800"}`}>

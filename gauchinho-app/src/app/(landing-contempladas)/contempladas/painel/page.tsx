@@ -37,9 +37,9 @@ export default async function Page() {
   const empresaId = tenant.empresaId;
   // Gerente vê só as cotas e reservas da unidade dele; o dono vê todas.
   const meuEscopo = a.papel === "DONO" ? undefined : a.authUserId;
-  const [reservas, cotas, cfg, stats, propostas, equipe, usuariosErp, vendas, dados] = await Promise.all([
+  const [reservas, cotas, cfg, stats, propostas, equipe, usuariosErp, vendas, dados, origens] = await Promise.all([
     gerencia ? repo.listarReservas(empresaId, meuEscopo) : Promise.resolve([]),
-    gerencia ? repo.listarCotas(empresaId, { incluirVendidas: true, dono: meuEscopo }) : Promise.resolve([]),
+    gerencia ? repo.listarCotas(empresaId, { incluirVendidas: true, dono: meuEscopo, incluirOrigem: true }) : Promise.resolve([]),
     a.papel === "DONO" ? repo.getConfig(empresaId) : repo.getConfigGerente(empresaId, a.authUserId),
     repo.estatisticas(empresaId),
     repo.listarPropostasVendedor(empresaId, gerencia ? null : a.authUserId),
@@ -47,6 +47,7 @@ export default async function Page() {
     a.papel === "DONO" ? repo.listarUsuariosEnvio(empresaId) : Promise.resolve([]),
     gerencia ? repo.resumoVendas(empresaId, meuEscopo) : Promise.resolve(null),
     meusDados(empresaId, a),
+    gerencia ? repo.listarOrigensContempladas(empresaId) : Promise.resolve([]),
   ]);
   const [comissoes, colaboradores, leads] = await Promise.all([
     repo.listarComissoes(empresaId, a.authUserId, a.papel === "DONO"),
@@ -75,6 +76,7 @@ export default async function Page() {
         logoUrl={a.logoUrl}
         reservas={reservas}
         cotas={cotas}
+        origens={origens}
         config={gerencia ? cfg : null}
         stats={stats}
         propostas={propostas}
