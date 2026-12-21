@@ -9,7 +9,7 @@ vi.mock("@/app/erp/extrato-clientes/actions", () => ({
       percentual: 10, totalParcelas: 23000, projecao3: 146410, projecao5: 177156.1, taxa: 10, contemplada: false, reajustou: false,
       assembleias: [{ data: "2026-08-10", sorteadasAtivas: ["1006-00"], sorteadasCanceladas: ["0999-01"] }],
       sorteios: Array.from({ length: 12 }, (_, mes) => ({
-        data: `2026-${String(mes + 1).padStart(2, "0")}-10`, pedra: mes === 7 ? 997 : 35, distancia: 35, percentual: 98.83,
+        data: `2026-${String(mes + 1).padStart(2, "0")}-10`, distancia: 35, percentual: 98.83,
       })),
     })),
   }),
@@ -29,6 +29,6 @@ describe("PDF consolidado do cliente", () => {
     const { text } = await extractText(new Uint8Array(dados), { mergePages: true });
     expect(text).toContain("Cotas sorteadas: 1006-00");
     expect(text).toContain("Canceladas: 0999-01");
-    expect(text).toContain("Pedra do grupo: 997");
+    expect(text).not.toContain("Pedra");
   });
 });

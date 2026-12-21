@@ -11,7 +11,7 @@ function nomeArquivo(nome: string, mes: string) {
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const url = new URL(request.url);
-  const dados = await carregarExtratoCliente(id, url.searchParams.get("historico") ?? "12", url.searchParams.get("mes") ?? "");
+  const dados = await carregarExtratoCliente(id, url.searchParams.get("historico") ?? "todos", url.searchParams.get("mes") ?? "");
   const pdf = await gerarPdfExtrato(dados);
   return new Response(new Uint8Array(pdf), { headers: {
     "Content-Type": "application/pdf", "Cache-Control": "private, no-store",

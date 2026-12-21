@@ -11,6 +11,7 @@ import { executarRoboLances } from './robo-lances-service.mjs'
 import { salvarResultadoExecucao } from './robo-finalizacao.mjs'
 import { autenticarMicrosoft, selecionarContaMicrosoft, aguardarTransicaoMicrosoft, estadoLoginMicrosoft } from './robo-microsoft-login.mjs'
 import { coletarAbasResultado } from './robo-contemplacoes-parser.mjs'
+import { carregarGruposComCota, gruposParaColeta } from './robo-contemplacoes-escopo.mjs'
 
 // Carrega .env.local
 const envCandidates = [
@@ -1015,9 +1016,9 @@ async function run() {
           }
         }
 
-        const gruposEscopo = new Set(e.detalhes?.grupos || (dbGrupos || [])
-          .filter(g => g.ativo && g.visivel_franquia !== false && (!g.status || ['Disponível','ATIVO','Ativo','Em Andamento'].includes(g.status)))
-          .map(g => g.codigo_grupo.replace(/\D/g, '').replace(/^0+/, '')))
+        const gruposEscopo = e.detalhes?.grupos
+          ? new Set(e.detalhes.grupos)
+          : gruposParaColeta(dbGrupos, await carregarGruposComCota(admin))
         // Inclui grupos usados no ERP mesmo quando ausentes da lista por ponto de venda.
         for (const numero of gruposEscopo) {
           if (mapDbGrupos.has(numero) && !gruposLista.some(g => g.grupo.replace(/\D/g, '').replace(/^0+/, '') === numero)) {
@@ -1036,7 +1037,7 @@ async function run() {
           log(`\n-----------------------------------------------------------`)
           log(`Processando Grupo [${gIdx + 1}/${gruposLista.length}]: ${itemGrupo.grupo} (Código Numérico: ${numGrupo})...`)
 
-          if (!gruposEscopo.has(numGrupo)) continue
+          if (!gruposEscopo.has(numGrupo)) { log('[Grupo '+numGrupo+'] Fora do escopo desta coleta; não atualizado.'); continue }
           if (!mapDbGrupos.has(numGrupo)) { log('Grupo fora do catálogo da administradora: '+numGrupo); continue }
 
           try {

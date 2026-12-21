@@ -1,5 +1,20 @@
 # ARQUITETURA MASTER SAAS MULTIEMPRESA — GAUCHINHO SITE
 
+### Escopo do robô de contemplações
+
+O robô coleta resultados de todo grupo à venda, com cota de cliente ou com
+histórico já coletado. `visivel_franquia` controla somente a venda no ERP e não
+interrompe a coleta de assembleias.
+[Relatório da correção](relatorios-fases/ROBO-CONTEMPLACOES-ESCOPO-GRUPOS-2026-12-16.md).
+
+### Extrato de Clientes desde a adesão e download em lote
+
+O extrato apresenta por padrão todas as assembleias desde a adesão. A
+distância usa a cota sorteada de `grupo_assembleias_resultados`, a mesma fonte da
+aba Resultados e contemplações. A pedra manual não entra no extrato.
+**Baixar todos** reúne em ZIP os PDFs dos clientes do filtro.
+[Relatório da correção](relatorios-fases/EXTRATO-HISTORICO-COMPLETO-E-ZIP-2026-12-16.md).
+
 ### Fonte dos cards de Vendas e Cotas
 
 Os valores dos cinco cards são dimensionados pela largura de cada card.

@@ -28,7 +28,7 @@ export async function gerarAnexoRegua(
   }
   if (publico === "extratos") {
     if (!destino.cliente_id) throw new Error("Cliente sem extrato vinculado.");
-    const dados = await obterExtratoCliente(db, empresa, destino.cliente_id, "12", String(destino.campos.competencia));
+    const dados = await obterExtratoCliente(db, empresa, destino.cliente_id, "todos", String(destino.campos.competencia));
     const pdf = await gerarPdfExtrato(dados);
     return new File([new Uint8Array(pdf)], "extrato-" + dados.mes + ".pdf", { type: "application/pdf" });
   }

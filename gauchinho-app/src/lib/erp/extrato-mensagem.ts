@@ -13,7 +13,7 @@ export function totalCompleto(cotas: Cota[], campo: keyof Cota) {
 }
 
 export function periodoExtrato(historico: string) {
-  return historico === "mes" ? "mês atual" : historico === "todos" ? "desde a adesão" : "últimos 12 meses";
+  return historico === "mes" ? "mês atual" : historico === "todos" ? "todo o período desde a adesão" : "últimos 12 meses";
 }
 
 export function montarMensagemExtrato(modelo: string, dados: { cliente: { nome: string }; historico: string; cotas: Cota[] }) {

@@ -103,50 +103,26 @@ export function proximidadesCota(cota: CotaExtrato, resultados: ResultadoAssembl
     }).sort((a, b) => b.data.localeCompare(a.data));
 }
 
+/**
+ * Compara a cota do cliente com a cota sorteada pela Racon em cada assembleia (aba Resultados e contemplações).
+ * Sem cota ativa sorteada no mês, vale a sorteada cancelada, que saiu do mesmo sorteio.
+ */
 export function sorteiosExtrato(
   numeroCota: string,
-  assembleias: { data: string; numero?: number | null }[],
-  pedras: { data: string; numero?: number | null; pedra: number }[],
+  assembleias: { data: string; sorteadasAtivas: string[]; sorteadasCanceladas: string[] }[],
   capacidade: number | null,
-  inicioAssembleias = "",
 ) {
-  const numero = Number(normalizarCotaContemplacao(numeroCota));
-  const registros = pedras.filter(({ pedra }) =>
-    Number.isSafeInteger(pedra) && pedra > 0 && (!capacidade || pedra <= capacidade)
-  );
-  const porData = new Map(assembleias.map(({ data }) => [data, null as number | null]));
-  const semCorrespondencia: typeof registros = [];
-  for (const registro of registros) {
-    const assembleia = registro.numero == null
-      ? assembleias.find(a => a.data === registro.data)
-      : assembleias.find(a => a.numero === registro.numero) ??
-        assembleias.find(a => a.numero == null && a.data === registro.data);
-    if (assembleia) porData.set(assembleia.data, registro.pedra);
-    else semCorrespondencia.push(registro);
-  }
-
-  for (const registro of semCorrespondencia) {
-    const mes = registro.data.slice(0, 7);
-    const noMes = assembleias.filter(a => a.data.startsWith(mes));
-    const assembleia = noMes.length === 1 ? noMes[0] : null;
-    const diasAntes = assembleia ? (Date.parse(assembleia.data) - Date.parse(registro.data)) / 86_400_000 : Number.NaN;
-    // Datas da Loteria Federal e da reunião podem diferir. Só associe quando houver um par inequívoco.
-    const outraPedraNoMes = semCorrespondencia.some(p => p !== registro && p.data.startsWith(mes));
-    const corresponde = registro.numero == null && assembleia && !outraPedraNoMes &&
-      porData.get(assembleia.data) === null && diasAntes >= 0 && diasAntes <= 7;
-    porData.set(corresponde ? assembleia.data : registro.data, registro.pedra);
-  }
-  // Uma pedra anterior ao início só aparece se estiver vinculada à data de uma assembleia válida.
-  return [...porData.entries()].filter(([data]) => data >= inicioAssembleias)
-    .sort(([a], [b]) => b.localeCompare(a)).map(([data, pedra]) => {
-    const distancia = pedra !== null && numero > 0 && (!capacidade || numero <= capacidade)
-      ? distanciaParaCima(pedra, numero, capacidade) : Number.NaN;
+  const numero = Number.parseInt(numeroCota, 10);
+  return assembleias.map(({ data, sorteadasAtivas, sorteadasCanceladas }) => {
+    const sorteadas = sorteadasAtivas.length ? sorteadasAtivas : sorteadasCanceladas;
+    const [distancia = null] = numero > 0 && (!capacidade || numero <= capacidade)
+      ? sorteadas.map((sorteada) => distanciaParaCima(Number.parseInt(sorteada, 10), numero, capacidade))
+        .filter(Number.isFinite).sort((a, b) => a - b)
+      : [];
     return {
       data,
-      pedra,
-      distancia: Number.isFinite(distancia) ? distancia : null,
-      percentual: capacidade && Number.isFinite(distancia) && distancia < capacidade
-        ? (1 - distancia / capacidade) * 100 : null,
+      distancia,
+      percentual: capacidade && distancia !== null && distancia < capacidade ? (1 - distancia / capacidade) * 100 : null,
     };
   });
 }

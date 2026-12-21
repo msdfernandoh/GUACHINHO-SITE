@@ -30,7 +30,7 @@ export type CotaPdf = {
     sorteadasCanceladas: string[];
     evento?: { tipo: "contemplada" | "sem_pagamento"; modalidade: string } | null;
   }[];
-  sorteios: { data: string; pedra: number | null; distancia: number | null; percentual: number | null }[];
+  sorteios: { data: string; distancia: number | null; percentual: number | null }[];
 };
 export type ExtratoPdfDados = { cliente: { nome: string }; hoje: string; mes: string; historico: string; cotas: CotaPdf[] };
 
@@ -264,8 +264,10 @@ function CotaBloco({ c, i }: { c: CotaPdf; i: number }) {
       </View>
 
       <Text style={[s.h2, { marginTop: 14, marginBottom: 6 }]}>Assembleias {c.sorteios.length ? `(${c.sorteios.length})` : ""}</Text>
-      <View style={{ flexDirection: "row", backgroundColor: NAVY, borderTopLeftRadius: 6, borderTopRightRadius: 6, paddingVertical: 5, paddingHorizontal: 8 }}>
-        {["Data", "Resultado do sorteio", "Distância", "Proximidade histórica"].map((h, k) => (
+      <View>
+      {/* Repete o cabeçalho com a cota quando o histórico continua na página seguinte. */}
+      <View fixed style={{ flexDirection: "row", backgroundColor: NAVY, borderTopLeftRadius: 6, borderTopRightRadius: 6, paddingVertical: 5, paddingHorizontal: 8 }}>
+        {["Data", `Resultado do sorteio · Grupo ${c.grupo ?? "—"} · Cota ${c.cota ?? "—"}`, "Distância", "Proximidade histórica"].map((h, k) => (
           <Text key={h} style={{ width: ["18%", "42%", "15%", "25%"][k], fontSize: 7.5, fontWeight: 700, color: "#fff" }}>{h}</Text>
         ))}
       </View>
@@ -283,7 +285,6 @@ function CotaBloco({ c, i }: { c: CotaPdf; i: number }) {
             {resultado?.sorteadasCanceladas.length ? (
               <Text style={{ fontSize: 7, color: SOFT }}>Canceladas: {resultado.sorteadasCanceladas.join(", ")}</Text>
             ) : null}
-            <Text style={{ fontSize: 7, color: SOFT }}>{a.pedra === null ? "Pedra não registrada" : `Pedra do grupo: ${a.pedra}`}</Text>
             {evento && (
               <Text style={{ fontSize: 7, fontWeight: 700, color: evento.tipo === "contemplada" ? VERDE : "#a15c00" }}>
                 {evento.tipo === "contemplada" ? `Sua cota foi contemplada · ${rotuloModalidadeContemplacao(evento.modalidade) ?? "contemplação"}` : `Contemplada por ${(rotuloModalidadeContemplacao(evento.modalidade) ?? "lance").toLowerCase()} · lance não pago`}
@@ -300,9 +301,10 @@ function CotaBloco({ c, i }: { c: CotaPdf; i: number }) {
         </View>
         );
       })}
+      </View>
       {!c.sorteios.length ? <Text style={[s.nota, { padding: 8 }]}>Sem assembleias verificadas neste período.</Text> : null}
       <Text style={[s.nota, { marginTop: 6 }]}>
-        A proximidade compara a numeração da sua cota com a pedra sorteada de cada assembleia. A distância segue a ordem crescente, com volta ao início do grupo quando necessário. O percentual descreve o histórico e não indica probabilidade futura. Valores estimados pela parcela vigente, sujeitos a conferência de condições individuais e troca de bem.
+        A proximidade compara a numeração da sua cota com a cota sorteada pela administradora em cada assembleia. A distância segue a ordem crescente, com volta ao início do grupo quando necessário. O percentual descreve o histórico e não indica probabilidade futura. Valores estimados pela parcela vigente, sujeitos a conferência de condições individuais e troca de bem.
       </Text>
       <View style={{ borderLeftWidth: 3, borderColor: CYAN, paddingLeft: 10, marginTop: 10 }}>
         <Text style={{ fontStyle: "italic", fontWeight: 700, fontSize: 9.5, color: NAVY }}>{FRASES[(i + 1) % FRASES.length]}</Text>

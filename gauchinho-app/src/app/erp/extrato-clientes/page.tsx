@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { requireErpRouteAccess } from "@/lib/erp/erp-acesso-server";
 import { obterHojeCuiaba } from "@/lib/erp/conta-corrente-periodos";
 import { AcoesLinha } from "./acoes-linha";
+import { BaixarTodos } from "./baixar-todos";
 
 export default async function ExtratosPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const params = await searchParams;
@@ -38,6 +39,7 @@ export default async function ExtratosPage({ searchParams }: { searchParams: Pro
           <h1 className="text-3xl font-black">Extrato de Clientes</h1>
           <p className="text-sm text-slate-500">Um PDF reúne todas as cotas de cada cliente. Copie a mensagem, baixe o PDF e envie pelo WhatsApp.</p>
         </div>
+        {lista.total > 0 && <BaixarTodos key={[busca, mes, fila].join("|")} total={lista.total} busca={busca} mes={mes} mesNome={mesNome} somenteReajustes={fila} />}
       </header>
 
       <section className="grid gap-3 sm:grid-cols-3">

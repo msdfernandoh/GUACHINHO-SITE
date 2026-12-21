@@ -16,7 +16,7 @@ export function AcoesLinha({ clienteId, mes, enviadoInicial }: { clienteId: stri
   const [estado, setEstado] = useState<"" | "copiando" | "copiado" | "erro">("");
   const [enviado, setEnviado] = useState(enviadoInicial);
   const [marcando, setMarcando] = useState(false);
-  const pdf = `/api/erp/extrato-clientes/${clienteId}/pdf?historico=12&mes=${mes}`;
+  const pdf = `/api/erp/extrato-clientes/${clienteId}/pdf?historico=todos&mes=${mes}`;
 
   async function copiar() {
     setEstado("copiando");

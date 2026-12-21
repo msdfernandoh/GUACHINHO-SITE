@@ -72,56 +72,19 @@ describe("extrato por cota", () => {
   });
 });
 
-it("usa a pedra registrada para distância e percentual e não substitui pedra ausente por lance", () => {
-  const dados = sorteiosExtrato("0493-00", [{ data: "2026-10-10" }, { data: "2026-09-10" }],
-    [{ data: "2026-10-10", pedra: 528 }, { data: "2026-11-10", pedra: 458 }], 3000);
-  expect(dados).toEqual([
-    { data: "2026-11-10", pedra: 458, distancia: 35, percentual: expect.closeTo(98.8333, 4) },
-    { data: "2026-10-10", pedra: 528, distancia: 2965, percentual: expect.closeTo(1.1667, 4) },
-    { data: "2026-09-10", pedra: null, distancia: null, percentual: null },
-  ]);
-});
-
-it("consolida as datas de sorteio do grupo 1453 na data oficial da assembleia", () => {
-  const dados = sorteiosExtrato("0707", [
-    { data: "2026-08-13", numero: 15 }, { data: "2026-09-14", numero: 16 },
-    { data: "2026-10-15", numero: 17 }, { data: "2026-11-12", numero: 18 },
-  ], [
-    { data: "2026-09-12", pedra: 1028 }, { data: "2026-10-14", pedra: 637 },
-    { data: "2026-11-11", pedra: 2376 },
-  ], 3000);
-  expect(dados.map(({ data, pedra }) => [data, pedra])).toEqual([
-    ["2026-11-12", 2376], ["2026-10-15", 637], ["2026-09-14", 1028], ["2026-08-13", null],
-  ]);
-});
-
-it("prioriza número da assembleia e preserva datas que não podem ser conciliadas", () => {
-  const dados = sorteiosExtrato("0707", [
-    { data: "2026-08-02", numero: 15 },
-    { data: "2026-09-14", numero: 16 }, { data: "2026-09-25", numero: 17 },
-  ], [
-    { data: "2026-07-29", numero: 15, pedra: 1111 }, { data: "2026-09-12", pedra: 1028 },
-  ], 3000);
-  expect(dados.map(({ data, pedra }) => [data, pedra])).toEqual([
-    ["2026-09-25", null], ["2026-09-14", null], ["2026-09-12", 1028], ["2026-08-02", 1111],
-  ]);
-});
-
-it("exclui as pedras anteriores à primeira assembleia dos grupos novos", () => {
-  const pedras1553 = [
-    { data: "2026-09-12", pedra: 28 }, { data: "2026-10-14", pedra: 137 },
-    { data: "2026-11-11", pedra: 476 },
-  ];
-  const realizadas1553 = [{ data: "2026-11-12", numero: 1 }];
-  expect(sorteiosExtrato("0539", realizadas1553, pedras1553, 700, "2026-11-10")).toEqual([
-    { data: "2026-11-12", pedra: 476, distancia: 63, percentual: 91 },
-  ]);
-  expect(sorteiosExtrato("0539", [], [{ data: "2026-11-11", pedra: 1376 }], 5000, "2026-12-10")).toEqual([]);
-});
-
-it("mantém a pedra apurada antes da estreia quando está vinculada à primeira assembleia", () => {
-  expect(sorteiosExtrato("0539", [{ data: "2026-12-10", numero: 1 }],
-    [{ data: "2026-12-09", pedra: 476 }], 5000, "2026-12-10")).toMatchObject([
-    { data: "2026-12-10", pedra: 476 },
-  ]);
+describe("distância até a cota sorteada pela Racon", () => {
+  const sorteio = (data: string, ativas: string[], canceladas: string[] = []) => ({ data, sorteadasAtivas: ativas, sorteadasCanceladas: canceladas });
+  it("mede todas as assembleias pela cota sorteada, com volta ao início do grupo", () => {
+    expect(sorteiosExtrato("1776", [sorteio("2026-12-14", ["1747-00"], ["1747-01"]), sorteio("2026-07-14", ["1866-00"], ["1866-01"])], 2000)).toEqual([
+      { data: "2026-12-14", distancia: 29, percentual: expect.closeTo(98.55, 4) },
+      { data: "2026-07-14", distancia: 1910, percentual: expect.closeTo(4.5, 4) },
+    ]);
+  });
+  it("usa a mais próxima quando há várias e a cancelada quando não há ativa", () => {
+    expect(sorteiosExtrato("0500", [sorteio("2026-12-14", ["0446-00", "0669-00", "0490-00"], ["0499-01"]), sorteio("2022-04-14", [], ["0498-01"])], 900)
+      .map((s) => s.distancia)).toEqual([10, 2]);
+  });
+  it("não estima quando a assembleia não teve cota sorteada", () => {
+    expect(sorteiosExtrato("0500", [sorteio("2026-03-12", [])], 3000)).toEqual([{ data: "2026-03-12", distancia: null, percentual: null }]);
+  });
 });
