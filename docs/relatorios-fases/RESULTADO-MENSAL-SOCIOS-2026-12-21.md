@@ -5,18 +5,17 @@ Na página Fechamento dos Sócios, a seção **Olhar mês a mês** ganhou a aba
 categoria**, e **Consultores e vendas** continua disponível. A nova aba
 também pode ser aberta diretamente com `?aba=empresa`.
 
-A tabela apresenta uma linha por mês do corte corrente. A receita da empresa
-mostra o valor integral dos repasses recebidos, eventos e receitas diversas.
-A base para rateio usa a margem dos repasses conciliados e as demais receitas.
-O resultado a dividir desconta as despesas operacionais pagas. O rateio segue
-os percentuais cadastrados para os sócios ativos. Cada coluna
-mostra a parcela do resultado e o reembolso de despesas pessoais identificadas,
-com saldo a receber ou a cobrir.
+A tabela apresenta uma linha por mês do corte corrente. O resultado soma as
+entradas das contas da empresa e desconta as saídas e os impostos pagos.
+Guias vinculadas a saídas são exibidas em Impostos pagos e deduzidas uma vez.
+Guias pagas sem saída vinculada são identificadas na conferência. Os
+percentuais cadastrados definem a parcela do resultado de cada sócio.
+Despesas pessoais e reembolsos continuam no acerto dos sócios.
 
-A conferência do mês sinaliza diferenças de repasse, despesas pessoais
-sem pagador e impostos pagos pela reserva fiscal. Comissões individuais e
-retiradas continuam no acerto dos sócios. A aba consulta dados da empresa
-ativa, sem gravar lançamentos financeiros.
+A conferência identificou R$ 9.680,25 de impostos em setembro, já vinculados
+a duas saídas da conta Gauchinho Empresa. Em novembro, R$ 24.891,40 de entradas
+menos R$ 3.500,00 de saídas resultam em R$ 21.391,40, ou R$ 10.695,70 por sócio.
+
 
 ## Ajuda de marketing da Racon
 

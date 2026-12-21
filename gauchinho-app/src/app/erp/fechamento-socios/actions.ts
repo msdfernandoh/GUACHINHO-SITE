@@ -31,6 +31,20 @@ async function lerContasFechamento(admin: ReturnType<typeof createAdminClient>, 
   }
 }
 
+async function lerMovimentosFechamento(admin: ReturnType<typeof createAdminClient>, empresaId: string) {
+  const consultar = () => admin.from("financeiro_conta_movimentos")
+    .select("id,valor,data_movimento,tipo,categoria,descricao,conta_bancaria_id,pagamento_id,transferencia_conta_id,caixa_movimento_id")
+    .eq("empresa_id", empresaId).order("id");
+  const movimentos: NonNullable<Awaited<ReturnType<typeof consultar>>["data"]> = [];
+  const lote = 500;
+  for (let inicio = 0; ; inicio += lote) {
+    const { data, error } = await consultar().range(inicio, inicio + lote - 1);
+    if (error) throw new Error(`Não foi possível consultar os movimentos do fechamento: ${error.message}`);
+    movimentos.push(...data);
+    if (data.length < lote) return { data: movimentos, error: null };
+  }
+}
+
 export type PainelFechamento = {
   duplicidades?: { contasIds: string[]; grupos: number };
   inicio: string;
@@ -51,17 +65,7 @@ export type PainelFechamento = {
   margemConsultores: number;
   receitasEventos: number;
   receitasEventosDetalhes: Array<{ id: string; data: string; descricao: string; valor: number }>;
-  resultadosMensais: Array<ReturnType<typeof calcularResultadoMensalSocios> & {
-    mes: string;
-    receitaDaEmpresa: number;
-    repasses: number;
-    eventos: number;
-    outrasReceitas: number;
-    baseRateio: number;
-    despesasEmpresa: number;
-    impostosPagos: number;
-    diferencaRepasses: number;
-  }>;
+  resultadosMensais: ReturnType<typeof calcularResultadoMensalSocios>;
   movimentosEmpresa: Array<{ id: string; data: string; descricao: string; categoria: string; tipo: "ENTRADA" | "SAIDA"; valor: number }>;
   comissoesConsultores: number;
   comissoesPorPessoa: Array<{ nome: string; papel: "SOCIO" | "CONSULTOR"; recebidaNoCaixa: number; reservada: number }>;
@@ -86,7 +90,7 @@ async function lerPainel(): Promise<PainelFechamento> {
     admin.from("financeiro_pagamentos").select("id,participante_comercial_id,valor_liquido,data_pagamento,status").eq("empresa_id", empresaAtiva.id),
     admin.from("participantes_comerciais").select("id,usuario_id,nome,status,data_entrada,created_at").eq("empresa_id", empresaAtiva.id),
     admin.from("financeiro_recebimentos").select("id,valor_total,data_recebimento,status,observacoes").eq("empresa_id", empresaAtiva.id).eq("status", "confirmado"),
-    admin.from("financeiro_conta_movimentos").select("id,valor,data_movimento,tipo,categoria,descricao,conta_bancaria_id,pagamento_id,transferencia_conta_id").eq("empresa_id", empresaAtiva.id),
+    lerMovimentosFechamento(admin, empresaAtiva.id),
     admin.from("financeiro_contas_bancarias").select("id,nome,ativo,participante_comercial_id").eq("empresa_id", empresaAtiva.id),
     admin.from("financeiro_contas_saldos").select("id,saldo_atual").eq("empresa_id", empresaAtiva.id),
     admin.from("financeiro_fechamentos_socios_cortes").select("id,periodo_inicio,periodo_fim,created_at,demonstrativo").eq("empresa_id", empresaAtiva.id).order("periodo_fim", { ascending: false }).limit(24),
@@ -177,8 +181,6 @@ async function lerPainel(): Promise<PainelFechamento> {
   if (inicioProximo > hoje) bloqueios.push("O período seguinte ainda não começou.");
   const recebimentosConfirmados = (recebimentosRes.data || []).filter((r) => r.data_recebimento >= inicioProximo && r.data_recebimento <= hoje);
   const mesPorRecebimento = new Map(recebimentosConfirmados.map((r) => [r.id, r.data_recebimento.slice(0, 7)]));
-  const margemPorMes = new Map<string, number>();
-  const vinculadosPorMes = new Map<string, number>();
   const previsoesFranquia = new Map((previsoesFranquiaRes.data || []).map((p) => [p.id, p]));
   const vendas = new Map((vendasRes.data || []).map((v) => [v.id, v]));
   const sociosUsuarios = new Set((sociosRes.data || []).map((s) => s.usuario_id));
@@ -248,7 +250,6 @@ async function lerPainel(): Promise<PainelFechamento> {
   for (const item of recebimentoItensRes.data || []) {
     const mes = mesPorRecebimento.get(item.recebimento_id);
     if (!mes) continue;
-    vinculadosPorMes.set(mes, (vinculadosPorMes.get(mes) || 0) + numero(item.valor_liquidado));
     const previsao = previsoesFranquia.get(item.previsao_franquia_id);
     if (!previsao) continue;
     const participanteVenda = vendas.get(previsao.venda_id)?.participante_comercial_id;
@@ -271,7 +272,6 @@ async function lerPainel(): Promise<PainelFechamento> {
     comissoesConsultores += comissao;
     const margem = valorItem - imposto - comissao;
     margemConsultores += margem;
-    margemPorMes.set(mes, (margemPorMes.get(mes) || 0) + margem);
   }
   const receitasEventos = (movimentosRes.data || [])
     .filter((m) => m.tipo === "ENTRADA" && m.categoria === "RECEITA_EVENTO" && m.data_movimento >= inicioProximo && m.data_movimento <= hoje)
@@ -286,51 +286,27 @@ async function lerPainel(): Promise<PainelFechamento> {
     .filter((movimento) => movimento.tipo === "ENTRADA" && movimento.categoria === "RECEITA_EVENTO" && movimento.data_movimento >= inicioProximo && movimento.data_movimento <= hoje)
     .map((movimento) => ({ id: movimento.id, data: movimento.data_movimento, descricao: movimento.descricao || "Receita de evento", valor: arredondar(numero(movimento.valor)) }))
     .sort((a, b) => a.data.localeCompare(b.data));
-  const outrasReceitasPorMes = new Map<string, number>();
-  for (const movimento of movimentosRes.data || []) {
-    if (
-      movimento.tipo !== "ENTRADA" || movimento.categoria !== "RECEITA_DIVERSA"
-      || movimento.data_movimento < inicioProximo || movimento.data_movimento > hoje
-    ) continue;
-    const mes = movimento.data_movimento.slice(0, 7);
-    outrasReceitasPorMes.set(mes, (outrasReceitasPorMes.get(mes) || 0) + numero(movimento.valor));
-  }
-  const resultadosMensais: PainelFechamento["resultadosMensais"] = [];
-  const mesInicial = new Date(`${inicioProximo.slice(0, 7)}-01T00:00:00Z`);
-  const cursor = new Date(`${hoje.slice(0, 7)}-01T00:00:00Z`);
-  for (; cursor >= mesInicial && inicioProximo <= hoje; cursor.setUTCMonth(cursor.getUTCMonth() - 1)) {
-    const mes = cursor.toISOString().slice(0, 7);
-    const despesas = operacionais.filter((c) => c.pago_em!.startsWith(mes));
-    const despesasEmpresa = arredondar(despesas.filter((c) => !c.pago_pessoalmente).reduce((s, c) => s + numero(c.valor), 0));
-    const despesasPessoais = arredondar(despesas.filter((c) => c.pago_pessoalmente).reduce((s, c) => s + numero(c.valor), 0));
-    const eventos = arredondar(receitasEventosDetalhes.filter((m) => m.data.startsWith(mes)).reduce((s, m) => s + m.valor, 0));
-    const repasses = arredondar(repassesDetalhes.filter((r) => r.data.startsWith(mes)).reduce((s, r) => s + r.valor, 0));
-    const impostosPagos = arredondar(impostosPagosDetalhes.filter((c) => c.pagoEm.startsWith(mes)).reduce((s, c) => s + c.valor, 0));
-    const margem = arredondar(margemPorMes.get(mes) || 0);
-    const outrasReceitas = arredondar(outrasReceitasPorMes.get(mes) || 0);
-    const receitasComplementares = arredondar(eventos + outrasReceitas);
-    const quadro = [...(sociosRes.data || [])]
-      .sort((a, b) => a.nome.localeCompare(b.nome) || a.id.localeCompare(b.id))
-      .map((socio) => ({
-        id: socio.id,
-        nome: socio.nome,
-        percentual: numero(socio.percentual_participacao),
-        reembolso: arredondar(despesas.filter((c) => c.pago_pessoalmente && c.socio_pagador_usuario_id === socio.usuario_id)
-          .reduce((s, c) => s + numero(c.valor), 0)),
-      }));
-    resultadosMensais.push({
-      mes,
-      receitaDaEmpresa: arredondar(repasses + receitasComplementares),
-      repasses,
-      eventos,
-      outrasReceitas,
-      baseRateio: arredondar(margem + receitasComplementares),
-      despesasEmpresa,
-      impostosPagos,
-      diferencaRepasses: arredondar(repasses - (vinculadosPorMes.get(mes) || 0)),
-      ...calcularResultadoMensalSocios(margem, receitasComplementares, despesasEmpresa, despesasPessoais, quadro),
-    });
-  }
+  const contasBancariasEmpresa = new Set((bancosRes.data || [])
+    .filter((conta) => !conta.participante_comercial_id)
+    .map((conta) => conta.id));
+  const movimentosBancariosEmpresa = (movimentosRes.data || [])
+    .filter((movimento) => contasBancariasEmpresa.has(movimento.conta_bancaria_id));
+  const pagamentosFiscais = contasPagas.filter((conta) =>
+    conta.retirar_reserva_impostos || centrosFiscal.has(conta.centro_custo_id));
+  const quadro = [...(sociosRes.data || [])]
+    .sort((a, b) => a.nome.localeCompare(b.nome) || a.id.localeCompare(b.id))
+    .map((socio) => ({
+      id: socio.id,
+      nome: socio.nome,
+      percentual: numero(socio.percentual_participacao),
+    }));
+  const resultadosMensais = calcularResultadoMensalSocios(
+    movimentosBancariosEmpresa,
+    pagamentosFiscais,
+    quadro,
+    inicioProximo,
+    hoje,
+  );
   const movimentosEmpresa = (movimentosRes.data || [])
     .filter((movimento) => movimento.data_movimento >= inicioProximo && movimento.data_movimento <= hoje)
     .map((movimento) => ({ id: movimento.id, data: movimento.data_movimento, descricao: movimento.descricao || movimento.categoria.replaceAll("_", " "), categoria: movimento.categoria, tipo: movimento.tipo as "ENTRADA" | "SAIDA", valor: arredondar(numero(movimento.valor)) }))
