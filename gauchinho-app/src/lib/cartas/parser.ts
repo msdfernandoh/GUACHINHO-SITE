@@ -1,37 +1,33 @@
 import { parseBrazilianNumber } from "@/lib/utils/format";
 import type { CartaTipo, ParsedCartaWhatsApp } from "./types";
 
-function moneyFromLine(line: string): number | null {
-  const m = line.match(/(?:R\$\s*)?(\d[\d.]*(?:,\d{1,2})?)/i);
+export function moneyFromLine(line: string): number | null {
+  const m = line.match(/(?:R\$\s*)?(-?\d[\d.]*(?:,\d{1,2})?)/i);
   if (!m) return null;
   const n = parseBrazilianNumber(m[1]);
   return n > 0 ? n : null;
 }
 
-function parseBrDate(raw: string): string | null {
-  const m = raw.match(/(\d{2})\/(\d{2})\/(\d{4})/);
-  if (!m) return null;
-  const [, dd, mm, yyyy] = m;
-  return `${yyyy}-${mm}-${dd}`;
-}
-
-/** "Vencimento 10/12" (dia/mês, sem ano) → próxima ocorrência a partir de hoje. */
-function parseDiaMesSemAno(raw: string, hoje: Date): string | null {
-  const m = raw.match(/(\d{1,2})\s*\/\s*(\d{1,2})(?!\s*\/\s*\d)/);
+/** Sem ano explícito, usa a próxima ocorrência do dia e mês. */
+export function parseVencimento(raw: string, hoje: Date): string | null {
+  const m = raw.match(/\b(\d{1,2})\s*\/\s*(\d{1,2})(?:\s*\/\s*(\d{4}))?(?!\s*\/|\d)/);
   if (!m) return null;
   const dia = Number(m[1]);
   const mes = Number(m[2]);
   if (dia < 1 || dia > 31 || mes < 1 || mes > 12) return null;
   const base = new Date(Date.UTC(hoje.getFullYear(), hoje.getMonth(), hoje.getDate()));
-  let ano = base.getUTCFullYear();
-  if (Date.UTC(ano, mes - 1, dia) < base.getTime()) ano += 1;
-  return `${ano}-${String(mes).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;
+  const ano = m[3] ? Number(m[3]) : base.getUTCFullYear();
+  for (let candidato = ano; candidato <= ano + (m[3] ? 0 : 4); candidato++) {
+    const data = new Date(Date.UTC(candidato, mes - 1, dia));
+    if (data.getUTCDate() === dia && (m[3] || data >= base)) return data.toISOString().slice(0, 10);
+  }
+  return null;
 }
 
 const TIPO_IMOVEL = /IM[OÓ]VE(L|IS)/i;
 const TIPO_AUTO = /AUTOM[OÓ]VEL|AUTOMOVEL|\bAUTO\b|VE[IÍ]CULO|CARRO|CAMINH[AÃ]O|PESADO/i;
 
-function detectTipo(texto: string): CartaTipo | null {
+export function detectTipo(texto: string): CartaTipo | null {
   for (const line of texto.split(/\r?\n/)) {
     if (TIPO_IMOVEL.test(line)) return "imovel";
     if (TIPO_AUTO.test(line)) return "automovel";
@@ -61,13 +57,24 @@ function detectAdministradora(texto: string, tipo: CartaTipo | null): string | n
 }
 
 /** Linhas sem cabeçalho do WhatsApp ("[10:41, 13/11/2026] +55 ...: "). */
-function limparLinhas(texto: string): string[] {
-  return texto
-    .split(/\r?\n/)
+const CABECALHO_WHATSAPP = /^\[\d{1,2}:\d{2}(?::\d{2})?,\s*\d{1,2}\/\d{1,2}\/\d{2,4}\]/;
+const SEPARADOR_ASTERISCOS = /^(?:\\?\*\s*){3,}\\?$/;
+
+export function ajustarMensagemCartas(texto: string): string {
+  return texto.split(/\r?\n/).map((linha) =>
+    SEPARADOR_ASTERISCOS.test(linha.trim()) ? "---" : linha.replace(/\\(?=\*)|\\\s*$|\*/g, ""),
+  ).join("\n");
+}
+
+export function limparLinhas(texto: string): string[] {
+  return ajustarMensagemCartas(texto)
+    .split("\n")
     .map((l) => l.replace(/^\[\d{1,2}:\d{2}(?::\d{2})?,\s*\d{1,2}\/\d{1,2}\/\d{2,4}\]\s*[^:]*:\s*/, ""))
-    .map((l) => l.replace(/\*/g, "").trim())
+    .map((l) => l.trim())
     .filter(Boolean);
 }
+
+export const PRAZO_CARTA = /\b(\d{1,3})\s*[x×X]\s*(?:R\$\s*)?([\d.]+(?:,\d{1,2})?)/;
 
 /** Organiza texto colado do WhatsApp em campos de carta (sem inventar valores). */
 export function parseCartaWhatsAppText(texto: string, hoje: Date = new Date()): ParsedCartaWhatsApp {
@@ -84,7 +91,6 @@ export function parseCartaWhatsAppText(texto: string, hoje: Date = new Date()): 
   let saldo_devedor: number | null = null;
   let proxima_parcela_data: string | null = null;
   let taxa_transferencia: number | null = null;
-  const PRAZO_RE = /(\d{1,3})\s*[x×X]\s*(?:R\$\s*)?([\d.]+(?:,\d{1,2})?)/;
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
@@ -98,13 +104,13 @@ export function parseCartaWhatsAppText(texto: string, hoje: Date = new Date()): 
       entrada = moneyFromLine(line);
       continue;
     }
-    if (prazo_quantidade == null && (/prazo/i.test(low) || PRAZO_RE.test(line))) {
-      const prazoMatch = line.match(PRAZO_RE) ?? (/prazo/i.test(low) ? lines[i + 1]?.match(PRAZO_RE) : null);
+    if (prazo_quantidade == null && (/prazo/i.test(low) || PRAZO_CARTA.test(line))) {
+      const prazoMatch = line.match(PRAZO_CARTA) ?? (/prazo/i.test(low) ? lines[i + 1]?.match(PRAZO_CARTA) : null);
       if (prazoMatch) {
         prazo_quantidade = parseInt(prazoMatch[1], 10) || null;
         const parcela = parseBrazilianNumber(prazoMatch[2]);
         valor_parcela = parcela > 0 ? parcela : null;
-        if (!line.match(PRAZO_RE)) i += 1;
+        if (!PRAZO_CARTA.test(line)) i += 1;
       }
       continue;
     }
@@ -115,7 +121,7 @@ export function parseCartaWhatsAppText(texto: string, hoje: Date = new Date()): 
       continue;
     }
     if (proxima_parcela_data == null && /pr[oó]xima\s*parcela|vencimento/i.test(low)) {
-      proxima_parcela_data = parseBrDate(line) ?? parseDiaMesSemAno(line, hoje);
+      proxima_parcela_data = parseVencimento(line, hoje);
       continue;
     }
     if (taxa_transferencia == null && /transfer[eê]ncia/i.test(low)) {
@@ -138,17 +144,20 @@ export function parseCartaWhatsAppText(texto: string, hoje: Date = new Date()): 
 }
 
 /** Separa uma conversa colada do WhatsApp em uma mensagem por carta. */
-export function separarMensagensWhatsApp(texto: string): string[] {
+export function separarMensagensWhatsApp(texto: string, incluirSemCredito = false): string[] {
   const linhas = texto.replace(/\r\n/g, "\n").split("\n");
   const blocos: string[][] = [];
   let atual: string[] = [];
-  const CABECALHO = /^\[\d{1,2}:\d{2}(?::\d{2})?,\s*\d{1,2}\/\d{1,2}\/\d{2,4}\]/;
   const fechar = () => {
     if (atual.some((l) => l.trim())) blocos.push(atual);
     atual = [];
   };
   for (const linha of linhas) {
-    const inicioPorCabecalho = CABECALHO.test(linha.trim());
+    if (SEPARADOR_ASTERISCOS.test(linha.trim()) || /^[-–—_=]{3,}$/.test(linha.trim())) {
+      fechar();
+      continue;
+    }
+    const inicioPorCabecalho = CABECALHO_WHATSAPP.test(linha.trim());
     // Sem cabeçalho: nova carta quando aparece outro "Crédito" depois de um já lido.
     const novoCredito = /^\W*cr[eé]dito/i.test(linha.trim()) && atual.some((l) => /^\W*cr[eé]dito/i.test(l.trim()));
     if (inicioPorCabecalho || novoCredito) {
@@ -165,7 +174,7 @@ export function separarMensagensWhatsApp(texto: string): string[] {
     atual.push(linha);
   }
   fechar();
-  return blocos.map((b) => b.join("\n").trim()).filter((b) => /cr[eé]dito/i.test(b));
+  return blocos.map((b) => b.join("\n").trim()).filter((b) => incluirSemCredito || /cr[eé]dito/i.test(b));
 }
 
 export type CartaImportacaoItem = ParsedCartaWhatsApp & {
@@ -189,10 +198,21 @@ export function parseCartasWhatsAppLote(
   hoje: Date = new Date(),
   tipoForcado: CartaTipo | null = null,
 ): CartaImportacaoItem[] {
+  return prepararCartasImportacao(
+    separarMensagensWhatsApp(texto).map((bloco) => parseCartaWhatsAppText(bloco, hoje)),
+    margens,
+    tipoForcado,
+  );
+}
+
+export function prepararCartasImportacao(
+  cartas: ParsedCartaWhatsApp[],
+  margens: MargensEntrada | number,
+  tipoForcado: CartaTipo | null = null,
+): CartaImportacaoItem[] {
   const m: MargensEntrada = typeof margens === "number" ? { imovel: margens, automovel: margens } : margens;
   const vistas = new Set<string>();
-  return separarMensagensWhatsApp(texto).map((bloco) => {
-    const lido = parseCartaWhatsAppText(bloco, hoje);
+  return cartas.map((lido) => {
     const p = tipoForcado ? { ...lido, tipo_carta: tipoForcado } : lido;
     const erro = !p.credito
       ? "Crédito não encontrado."

@@ -302,9 +302,27 @@ export async function gerarConviteAction(papel: "GERENTE" | "VENDEDOR") {
 
 export async function atualizarUsuarioAction(id: string, campos: { ativo?: boolean; papel?: "GERENTE" | "VENDEDOR" }) {
   const { empresaId, a } = await exigirGerencia();
-  if (campos.papel && a.papel !== "DONO") throw new Error("Só o dono muda o papel.");
-  await acesso.atualizarUsuarioPortal(empresaId, id, campos);
+  const alvo = await acesso.papelUsuarioPortal(empresaId, id);
+  if (!alvo) throw new Error("Parceiro não encontrado.");
+  if (a.papel !== "DONO" && (campos.papel || alvo.papel !== "VENDEDOR")) {
+    throw new Error("Somente o master pode gerenciar administradores de cotas.");
+  }
+  await acesso.atualizarUsuarioPortal(empresaId, id, { ativo: campos.ativo, papel: campos.papel });
+  if (campos.ativo === false) revalidatePath("/contempladas");
   revalidatePath("/contempladas/painel");
+}
+
+export async function removerCotasParceiroAction(id: string) {
+  const { empresaId, a } = await exigirGerencia();
+  if (a.papel !== "DONO") throw new Error("Somente o master pode remover as cotas de um parceiro.");
+  const { data, error } = await createAdminClient().rpc("remover_cotas_parceiro_contempladas", {
+    p_empresa_id: empresaId,
+    p_usuario_portal_id: id,
+  });
+  if (error) throw new Error(error.message);
+  revalidatePath("/contempladas");
+  revalidatePath("/contempladas/painel");
+  return Number(data ?? 0);
 }
 
 /* ------------------------------- Vendedor ------------------------------- */

@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireUsuario } from "@/lib/auth/get-usuario";
 import { isMaster } from "@/lib/auth/permissions";
-import { parseCartasWhatsAppLote } from "@/lib/cartas/parser";
+import { analisarImportacaoCartas, type MapaColunasCartas } from "@/lib/cartas/importacao";
 import { getSplConfig } from "@/lib/spl/config-server";
 import { formatCurrency } from "@/lib/utils/format";
 import type { CartaTipo } from "@/lib/cartas/types";
@@ -16,6 +16,8 @@ export type OpcoesImportacaoCartas = {
   tipo: CartaTipo | null;
   /** Inclui também as cartas repetidas no texto (mensagem reenviada). */
   incluirRepetidas: boolean;
+  mapa?: MapaColunasCartas;
+  temCabecalho?: boolean;
 };
 
 export type ResultadoImportacaoCartas = {
@@ -47,9 +49,11 @@ export async function importarCartasWhatsAppAction(
     await exigirMaster();
     const config = await getSplConfig();
     const tipo = opcoes.tipo === "imovel" || opcoes.tipo === "automovel" ? opcoes.tipo : null;
-    const itens = parseCartasWhatsAppLote(
+    const { itens } = analisarImportacaoCartas(
       String(texto ?? ""),
       { imovel: config.margemEntradaCarta, automovel: config.margemEntradaCartaVeiculo },
+      opcoes.mapa,
+      opcoes.temCabecalho,
       new Date(),
       tipo,
     );
@@ -61,8 +65,8 @@ export async function importarCartasWhatsAppAction(
           : [],
     );
     const validas = itens.filter((item) => !item.erro && (opcoes.incluirRepetidas || !item.repetida));
-    if (!validas.length) {
-      return { ok: false, inativadas: 0, incluidas: 0, ignoradas, erro: "Nenhuma carta válida no texto colado." };
+    if (!validas.length || itens.some((item) => item.erro)) {
+      return { ok: false, inativadas: 0, incluidas: 0, ignoradas, erro: "Revise as linhas da prévia antes de cadastrar." };
     }
 
     const db = createAdminClient();
@@ -104,19 +108,19 @@ export async function importarCartasWhatsAppAction(
       };
     });
 
-    // Só substitui o mesmo tipo: subir veículos não mexe nos imóveis, e vice-versa.
     let idsAtuais: string[] = [];
     if (opcoes.substituir) {
       const admIds = [...new Set(linhas.map((l) => l.administradora_id))];
       const tipos = [...new Set(linhas.map((l) => l.tipo_carta))];
       const { data: atuais, error: atuaisErr } = await db
         .from("cartas_contempladas")
-        .select("id")
+        .select("id, administradora_id, tipo_carta")
         .eq("ativo", true)
         .in("administradora_id", admIds)
         .in("tipo_carta", tipos);
       if (atuaisErr) throw new Error("Não foi possível ler as cartas atuais.");
-      idsAtuais = (atuais ?? []).map((c: { id: string }) => c.id);
+      const combinacoes = new Set(linhas.map((c) => `${c.administradora_id}/${c.tipo_carta}`));
+      idsAtuais = (atuais ?? []).filter((c) => combinacoes.has(`${c.administradora_id}/${c.tipo_carta}`)).map((c) => c.id);
     }
 
     const { data: inseridas, error: insErr } = await db.from("cartas_contempladas").insert(linhas).select("id");

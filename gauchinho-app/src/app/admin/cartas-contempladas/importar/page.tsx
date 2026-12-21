@@ -18,9 +18,9 @@ export default async function ImportarCartasPage() {
         ← Cartas contempladas
       </Link>
       <div>
-        <h1 className="text-2xl font-bold">Atualizar cartas pelo WhatsApp</h1>
+        <h1 className="text-2xl font-bold">Importar cartas contempladas</h1>
         <p className="text-sm text-zinc-500">
-          Cole a conversa como chegou. Você escolhe se só cadastra ou se cadastra e substitui as cartas do mesmo tipo.
+          Cole a mensagem ou as colunas da planilha e confira a prévia antes de cadastrar.
         </p>
       </div>
       <ImportarCartasClient margens={{ imovel: margemEntradaCarta, automovel: margemEntradaCartaVeiculo }} />

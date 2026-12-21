@@ -1,4 +1,4 @@
-import { parseCartaWhatsAppText, separarMensagensWhatsApp } from "@/lib/cartas/parser";
+import { ajustarMensagemCartas, parseCartaWhatsAppText, PRAZO_CARTA, separarMensagensWhatsApp } from "@/lib/cartas/parser";
 import { parseBrazilianNumber } from "@/lib/utils/format";
 import type { Acrescimo } from "./motor";
 import { valorAcrescimo } from "./motor";
@@ -78,6 +78,8 @@ function lerBlocoWhatsApp(bloco: string): Omit<CotaLida, "entrada_acrescimo" | "
     saldo_devedor: p.saldo_devedor ?? 0,
     vencimento_mes: p.proxima_parcela_data ? Number(p.proxima_parcela_data.slice(5, 7)) : mesDoTexto(linhaVenc),
     comissao_parceiro: com ? parseBrazilianNumber(com[0]) : 0,
+    comissao_fixada: Boolean(com && parseBrazilianNumber(com[0]) > 0),
+    transferencia: p.taxa_transferencia,
     texto_original: bloco.trim(),
   };
 }
@@ -285,7 +287,15 @@ function csvParaTabs(texto: string): string {
 export function lerCotasTexto(textoBruto: string, acrescimo: Acrescimo | ((tipo: "imovel" | "automovel") => Acrescimo)): LinhaLida[] {
   const texto = csvParaTabs(textoBruto);
   const agioDe = typeof acrescimo === "function" ? acrescimo : () => acrescimo;
-  const rotulados = lerLinhasComBarras(texto) ?? lerPlanilhaComTitulos(texto) ?? lerBlocosRotulados(texto);
+  const mensagem = ajustarMensagemCartas(texto);
+  const blocos = separarMensagensWhatsApp(mensagem);
+  const comPrazoMultiplicado = blocos.length > 0 && blocos.every((bloco) => PRAZO_CARTA.test(bloco))
+    ? blocos.map((bloco) => {
+        const cota = lerBlocoWhatsApp(bloco);
+        return { cota: cota as CotaLida | null, erro: cota ? null : "Crédito, entrada ou prazo não encontrado.", texto: bloco };
+      })
+    : null;
+  const rotulados = lerLinhasComBarras(texto) ?? lerPlanilhaComTitulos(texto) ?? comPrazoMultiplicado ?? lerBlocosRotulados(texto);
   const linhas = texto.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const tabela = linhas.map((l) => ({ l, c: lerLinhaTabela(l) }));
   const pareceTabela = tabela.filter((x) => x.c).length >= Math.max(1, Math.ceil(linhas.length / 3));

@@ -1,5 +1,16 @@
 # ARQUITETURA MASTER SAAS MULTIEMPRESA — GAUCHINHO SITE
 
+### Importação e inativação de cotas do Portal de Contempladas (21/12/2026)
+
+O painel Master de importação permite ajustar a mensagem, conferir a prévia
+e mapear campos ou colunas. O Portal de Contempladas reconhece o lote da
+Racon com prazo e parcela na mesma linha. Em `/contempladas/painel`, o master
+pode remover as ofertas de um parceiro pelo cadastro em Usuários. Inativar
+o parceiro também retira as cotas disponíveis e reservadas e encerra suas
+reservas em aberto na mesma transação. As vendas e seus vínculos continuam
+no histórico. A migration 364 aplica as regras por empresa e proprietário.
+Relatório em [Importação e cotas por parceiro](relatorios-fases/IMPORTACAO-CARTAS-CONTEMPLADAS-2026-12-21.md).
+
 ### Link de indicação e primeiro acesso do parceiro (21/12/2026)
 
 A Área do Parceiro oferece **Gerar link curto** com o código permanente do

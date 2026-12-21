@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { agioGerenteAction, desfazerLoteAction, enviarCotasAction, lerImagemCotasAction, listarLotesAction, preverEnvioAction } from "@/app/(landing-contempladas)/contempladas/actions";
 import type { LinhaPrevia } from "@/app/(landing-contempladas)/contempladas/actions";
 import type { Acrescimo } from "@/lib/contempladas/motor";
+import { ajustarMensagemCartas } from "@/lib/cartas/parser";
 import { brl, btnOuro, btnSec, Card, inputCls, MoneyInput, Sair } from "./ui";
 
 const descreve = (a: Acrescimo) => (a.valor > 0 ? (a.tipo === "PERCENTUAL" ? `${a.valor}% do crédito` : brl(a.valor)) : "sem ágio");
@@ -13,6 +14,7 @@ export function ImportarCotas({ usuario, agioPadrao: agioIni, agioAuto: autoIni,
   const [agioPadrao, setAgioPadrao] = useState(agioIni);
   const [agioAuto, setAgioAuto] = useState(autoIni);
   const [texto, setTexto] = useState("");
+  const editor = useRef<HTMLTextAreaElement>(null);
   const [usarPadrao, setUsarPadrao] = useState(true);
   const [tipo, setTipo] = useState<"PERCENTUAL" | "FIXO">(agioPadrao.tipo);
   const [valor, setValor] = useState(agioPadrao.valor);
@@ -110,11 +112,17 @@ export function ImportarCotas({ usuario, agioPadrao: agioIni, agioAuto: autoIni,
         </label>
         {lendo && <p className="mb-2 rounded-lg bg-blue-50 p-2 text-sm text-blue-800">{lendo}</p>}
         <textarea
+          ref={editor}
           className={`${inputCls} h-64 font-mono text-xs`}
           placeholder={"Cole aqui a mensagem do WhatsApp ou copie e cole da planilha (com a linha de títulos)\nracon IMÓVEL R$ 311.000,00 R$ 195.300,00 113 R$ 2.002,26 R$ 226.255,38 dezembro R$ 5.000,00"}
           value={texto}
           onChange={(e) => { setTexto(e.target.value); mudou(); }}
         />
+        <button type="button" className={`${btnSec} mt-2`} disabled={!texto.trim() || pend || !!lendo} onClick={() => {
+          setTexto(ajustarMensagemCartas(texto));
+          mudou();
+          editor.current?.focus();
+        }}>Ajustar mensagem</button>
 
         {ehDono && (
           <label className="mt-4 block text-sm font-semibold">Administrador dono destas cotas

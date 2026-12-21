@@ -499,7 +499,15 @@ export async function decidirReserva(empresaId: string, reservaId: string, acao:
   const { data: r } = await db().from("contempladas_reservas").select("*").eq("empresa_id", empresaId).eq("id", reservaId).maybeSingle();
   if (!r) throw new Error("Reserva não encontrada.");
   if (dono && r.dono_auth_id !== dono) throw new Error("Essa reserva é de outra unidade.");
-  await db().from("contempladas_reservas").update({ status: acao === "VENDIDA" ? "CONFIRMADA" : "CANCELADA" }).eq("id", reservaId);
+  const { data: decidida, error } = await db().from("contempladas_reservas")
+    .update({ status: acao === "VENDIDA" ? "CONFIRMADA" : "CANCELADA" })
+    .eq("empresa_id", empresaId)
+    .eq("id", reservaId)
+    .eq("status", "ATIVA")
+    .select("id")
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!decidida) throw new Error("Esta reserva não está mais ativa.");
   if (acao === "VENDIDA") {
     // Vendedor: o da proposta que originou a reserva, quando houver.
     let vendedor: string | null = null;

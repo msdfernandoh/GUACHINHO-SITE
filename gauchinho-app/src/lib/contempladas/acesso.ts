@@ -61,6 +61,8 @@ export async function getAcesso(empresaId: string): Promise<Acesso | null> {
     ? { tipo: portal.adicional_tipo, valor: Number(portal.adicional_valor) || 0 }
     : { tipo: "FIXO", valor: 0 };
 
+  if (portal && !portal.ativo && erp?.perfil !== "master") return null;
+
   if (erp?.ativo) {
     const { data: vinc } = await db().from("empresa_usuarios").select("usuario_id").eq("empresa_id", empresaId).eq("usuario_id", erp.id).maybeSingle();
     if (vinc || erp.perfil === "master") {
@@ -203,7 +205,7 @@ export async function usarConvite(token: string, usos: number) {
 /** Gerentes que podem ser donos de cotas (portal e ERP com autorização), com o nome da unidade. */
 export async function listarGerentes(empresaId: string) {
   const [{ data: portal }, { data: vinc }, { data: cfgs }] = await Promise.all([
-    db().from("contempladas_usuarios").select("auth_user_id,nome").eq("empresa_id", empresaId).eq("papel", "GERENTE").eq("ativo", true),
+    db().from("contempladas_usuarios").select("auth_user_id,nome,papel,ativo").eq("empresa_id", empresaId),
     db().from("empresa_usuarios").select("usuario_id").eq("empresa_id", empresaId),
     db().from("contempladas_gerente_config").select("auth_user_id,unidade").eq("empresa_id", empresaId),
   ]);
@@ -213,8 +215,10 @@ export async function listarGerentes(empresaId: string) {
     : { data: [] };
   const unidade = new Map((cfgs ?? []).map((c) => [c.auth_user_id as string, c.unidade as string | null]));
   const mapa = new Map<string, { authUserId: string; nome: string; unidade: string | null }>();
-  for (const g of [...(portal ?? []), ...(erp ?? [])]) {
-    if (!g.auth_user_id) continue;
+  const bloqueados = new Set((portal ?? []).filter((m) => !m.ativo).map((m) => m.auth_user_id));
+  const gerentesPortal = (portal ?? []).filter((m) => m.ativo && m.papel === "GERENTE");
+  for (const g of [...gerentesPortal, ...(erp ?? [])]) {
+    if (!g.auth_user_id || bloqueados.has(g.auth_user_id)) continue;
     mapa.set(g.auth_user_id, { authUserId: g.auth_user_id, nome: g.nome, unidade: unidade.get(g.auth_user_id) ?? null });
   }
   return [...mapa.values()].sort((a, b) => a.nome.localeCompare(b.nome));

@@ -8,6 +8,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   atualizarUsuarioAction,
+  removerCotasParceiroAction,
   cadastrarUsuarioAction,
   decidirExclusaoAction,
   decidirReservaAction,
@@ -494,9 +495,23 @@ export function Painel(props: {
                   <button className={`rounded-lg px-2 py-1 text-xs ${m.ocultar_comissao ? "bg-slate-800 text-white" : "bg-slate-100"}`} disabled={pend} title="Ocultar comissão na página principal (o olho pede a senha)" onClick={() => agir(async () => { const r = await ocultarComissaoMembroAction(m.id, !m.ocultar_comissao); if (!r.ok) throw new Error(r.erro); })}>
                     {m.ocultar_comissao ? "Comissão oculta" : "Ocultar comissão"}
                   </button>
-                  <button className={`rounded-lg px-2 py-1 text-xs ${m.ativo ? "bg-red-100 text-red-700" : "bg-emerald-100 text-emerald-800"}`} disabled={pend} onClick={() => agir(() => atualizarUsuarioAction(m.id, { ativo: !m.ativo }))}>
-                    {m.ativo ? "Bloquear" : "Ativar"}
-                  </button>
+                  {props.papel === "DONO" && !m.responsavel_auth_id && (
+                    <button type="button" className="rounded-lg bg-red-100 px-2 py-1 text-xs text-red-700" disabled={pend} onClick={() => {
+                      if (!confirm(`Remover todas as cotas de ${m.nome} do catálogo? As reservas em aberto dessas cotas serão canceladas e o histórico de vendas será preservado.`)) return;
+                      agir(async () => {
+                        const total = await removerCotasParceiroAction(m.id);
+                        setAviso(total ? `${total} cota(s) de ${m.nome} removida(s) do catálogo.` : "O parceiro já está sem cotas no catálogo.");
+                      });
+                    }}>Remover todas as cotas</button>
+                  )}
+                  {(props.papel === "DONO" || m.papel === "VENDEDOR") && (
+                    <button type="button" className={`rounded-lg px-2 py-1 text-xs ${m.ativo ? "bg-red-100 text-red-700" : "bg-emerald-100 text-emerald-800"}`} disabled={pend} onClick={() => {
+                      if (m.ativo && !confirm(`Inativar ${m.nome}? As cotas disponíveis ou reservadas sairão do catálogo e as reservas em aberto serão canceladas.`)) return;
+                      agir(() => atualizarUsuarioAction(m.id, { ativo: !m.ativo }), m.ativo ? "Parceiro e cotas inativados." : "Parceiro ativado.");
+                    }}>
+                      {m.ativo ? "Inativar" : "Ativar"}
+                    </button>
+                  )}
                 </div>
               </div>
               {editando?.id === m.id && (
