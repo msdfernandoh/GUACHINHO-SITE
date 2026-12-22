@@ -37,7 +37,7 @@ beforeAll(async () => {
     "CREATE TABLE participantes_comerciais(id uuid primary key,empresa_id uuid);",
     "CREATE TABLE clientes(id uuid primary key,empresa_id uuid,telefone text,nome text,status text,participante_comercial_id uuid,nao_executar_boleto_automatico boolean);",
     "CREATE TABLE vendas(id uuid primary key,empresa_id uuid,cliente_id uuid,status text,participante_comercial_id uuid);",
-    "CREATE TABLE cotas_definitivas(id uuid primary key,empresa_id uuid,venda_id uuid,numero_grupo text,numero_cota text,status text,participante_comercial_id uuid,contemplada boolean,data_contemplacao date,valor_credito_contemplacao numeric,tipo_contemplacao text,contemplacao_atualizada_em timestamptz,updated_at timestamptz);",
+    "CREATE TABLE cotas_definitivas(id uuid primary key,empresa_id uuid,venda_id uuid,grupo_id uuid,numero_grupo text,numero_cota text,status text,participante_comercial_id uuid,contemplada boolean,data_contemplacao date,valor_credito_contemplacao numeric,tipo_contemplacao text,contemplacao_atualizada_em timestamptz,updated_at timestamptz);",
     "CREATE TABLE vendas_boletos_envios(id uuid primary key,empresa_id uuid,venda_id uuid,cota_id uuid,competencia text,status_boleto text,arquivo_storage_path text);",
     "CREATE TABLE cotas_boletos(empresa_id uuid,cota_definitiva_id uuid,competencia text,status text);",
     "CREATE TABLE extratos_clientes_envios(empresa_id uuid,cliente_id uuid,competencia date);",

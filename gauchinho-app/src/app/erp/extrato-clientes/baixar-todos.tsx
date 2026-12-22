@@ -12,7 +12,7 @@ async function baixarPdf(clienteId: string, mes: string) {
       const resposta = await fetch(`/api/erp/extrato-clientes/${clienteId}/pdf?historico=todos&mes=${mes}&baixar=1`);
       // Sessão expirada redireciona para o login e responde HTML com status 200.
       if (!resposta.ok || !resposta.headers.get("content-type")?.includes("application/pdf")) throw new Error("PDF indisponível");
-      const nome = resposta.headers.get("content-disposition")?.match(/filename="([^"]+)"/)?.[1] ?? `extrato-${mes}.pdf`;
+      const nome = resposta.headers.get("content-disposition")?.match(/filename="([^"]+)"/)?.[1] ?? `cliente-${mes.split("-").reverse().join("-")}.pdf`;
       return { nome, conteudo: await resposta.arrayBuffer() };
     } catch (erro) {
       if (tentativa === 2) throw erro;
@@ -53,7 +53,7 @@ export function BaixarTodos({ total, busca, mes, mesNome, somenteReajustes }: {
       const url = URL.createObjectURL(await zip.generateAsync({ type: "blob" }));
       const link = document.createElement("a");
       link.href = url;
-      link.download = `extratos-clientes-${mes}.zip`;
+      link.download = `clientes-${mes.split("-").reverse().join("-")}.zip`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
       setAviso(falhas.length

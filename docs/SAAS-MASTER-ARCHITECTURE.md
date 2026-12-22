@@ -1,5 +1,12 @@
 # ARQUITETURA MASTER SAAS MULTIEMPRESA — GAUCHINHO SITE
 
+### Extrato de Clientes somente com cotas ativas (22/12/2026)
+
+Contempladas e canceladas não entram no extrato. Lance não pago volta a `ativa`
+pela recusa de contemplação e mantém o registro na assembleia. A migration 366
+aplica a regra na lista. O PDF é salvo como `nome-mes-ano.pdf`.
+Relatório em [Extrato somente com cotas ativas](relatorios-fases/EXTRATO-SOMENTE-COTAS-ATIVAS-2026-12-22.md).
+
 ### Origens de cotas contempladas por empresa (21/12/2026)
 
 Em `/contempladas/importar`, a gerência cadastra origens por nome e sigla

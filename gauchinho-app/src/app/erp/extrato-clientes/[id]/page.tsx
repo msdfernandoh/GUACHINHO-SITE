@@ -9,5 +9,7 @@ export default async function Detalhe({ params, searchParams }: {
   const [{ id }, filtros] = await Promise.all([params, searchParams]);
   const dados = await carregarExtratoCliente(id, filtros.historico, filtros.mes);
   return <main className="mx-auto max-w-6xl space-y-5 p-4"><Link href="/erp/extrato-clientes" className="font-bold text-blue-800">← Voltar aos extratos</Link>      <AtalhoReguaWhatsapp publico="extratos" />
-<ExtratoClienteDetalhe dados={dados} /></main>;
+{dados.cotas.length
+    ? <ExtratoClienteDetalhe dados={dados} />
+    : <p className="rounded-2xl border bg-white p-5 text-slate-700"><strong>{dados.cliente.nome}</strong> não tem cota ativa. Cotas contempladas e canceladas não entram no extrato.</p>}</main>;
 }
