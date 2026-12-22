@@ -1,3 +1,4 @@
+import { numeroCanonico } from "./validation";
 /** Regras de template e de envio compartilhadas entre servidor e navegador (sem dependências). */
 
 export type BotaoTemplate =
@@ -172,7 +173,7 @@ export function resolverParametros(variaveis: string[], nome: string | null | un
 export function numeroWhatsapp(raw: string | null | undefined): string | null {
   let d = String(raw ?? "").replace(/\D/g, "").replace(/^0+/, "");
   if (d.length === 10 || d.length === 11) d = "55" + d;
-  return /^[1-9]\d{9,14}$/.test(d) ? d : null;
+  return /^[1-9]\d{9,14}$/.test(d) ? numeroCanonico(d) : null;
 }
 
 export function ehPedidoDeDescadastro(texto: string | null | undefined) {

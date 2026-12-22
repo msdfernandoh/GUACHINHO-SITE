@@ -46,7 +46,11 @@ export default async function ReguasComerciaisPage({ searchParams }: { searchPar
         instancias={instancias.data} etapas={etapas.data ?? []} modelos={modelos.data ?? []}
         inicial={inicial} publicos={publicos} participantes={participantes.data ?? []}
         usuarios={(usuarios.data ?? []).map(u => u.usuario).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"))} /> :
-        <p>Conecte uma instância com envio de templates habilitado.</p>}
+        <section className="space-y-3 rounded-2xl border p-5">
+          <h2 className="font-bold">Nenhum número conectado para disparos</h2>
+          <p className="text-sm">A régua envia pelo número da empresa conectado na Meta e usa templates aprovados. O número de teste da Meta não serve para a régua.</p>
+          <Link href="/erp/whatsapp" className="inline-block rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white">Conectar número</Link>
+        </section>}
       <ListaReguas reguas={reguas.data ?? []} instancias={instancias.data ?? []} />
     </div>
   </main>;

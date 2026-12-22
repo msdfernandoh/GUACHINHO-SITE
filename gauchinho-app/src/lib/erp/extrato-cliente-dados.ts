@@ -2,26 +2,30 @@ import "server-only";
 import type { createAdminClient } from "@/lib/supabase/admin";
 import { obterHojeCuiaba } from "@/lib/erp/conta-corrente-periodos";
 import { chaveRecusa } from "@/lib/erp/contemplacoes";
-import { calcularExtratoCota, cotasDoExtrato, proximidadesCota, sorteiosExtrato, type CotaExtrato } from "@/lib/erp/extrato-cliente";
+import { calcularExtratoCota, cotaDoConsultor, cotasDoExtrato, proximidadesCota, sorteiosExtrato, type CotaExtrato } from "@/lib/erp/extrato-cliente";
 import { carregarResultados } from "@/lib/erp/assembleias-resumo";
 
-export async function obterExtratoCliente(db: ReturnType<typeof createAdminClient>, empresaId: string, clienteId: string, historico = "todos", mesReferencia = "") {
+export async function obterExtratoCliente(db: ReturnType<typeof createAdminClient>, empresaId: string, clienteId: string, historico = "todos", mesReferencia = "", participantes: string[] | null = null) {
   if (!/^[0-9a-f-]{36}$/i.test(clienteId)) throw new Error("Cliente inválido.");
   const hoje = obterHojeCuiaba();
   historico = ["mes", "12"].includes(historico) ? historico : "todos";
   const mes = /^\d{4}-(0[1-9]|1[0-2])$/.test(mesReferencia) ? mesReferencia : hoje.slice(0, 7);
-  const cliente = await db.from("clientes").select("id,nome,telefone").eq("empresa_id", empresaId).eq("id", clienteId).single();
+  const cliente = await db.from("clientes").select("id,nome,telefone,participante_comercial_id").eq("empresa_id", empresaId).eq("id", clienteId).single();
   if (cliente.error) throw new Error("Cliente indisponível nesta empresa.");
   const carteira: CotaExtrato[] = [];
   for (let offset = 0; ; offset += 500) {
-    const res = await db.from("cotas_definitivas").select("*,venda:vendas!inner(cliente_id,data_venda)")
+    const res = await db.from("cotas_definitivas").select("*,venda:vendas!inner(cliente_id,data_venda,participante_comercial_id)")
       .eq("empresa_id", empresaId).eq("venda.empresa_id", empresaId).eq("venda.cliente_id", clienteId)
       .in("status", ["ativa", "contemplada"]).neq("venda.status", "cancelada").order("id").range(offset, offset + 499);
     if (res.error) throw new Error(res.error.message);
     carteira.push(...res.data as unknown as CotaExtrato[]);
     if (res.data.length < 500) break;
   }
-  const cotas = cotasDoExtrato(carteira);
+  type Vinculo = { participante_comercial_id?: string | null };
+  const cotas = cotasDoExtrato(carteira).filter((c) => {
+    const cota = c as Vinculo & { venda?: Vinculo };
+    return cotaDoConsultor(cota, cota.venda, cliente.data, participantes);
+  });
   const ids = [...new Set(cotas.map((c) => c.grupo_id).filter((id): id is string => Boolean(id)))];
   const grupos = ids.length ? await db.from("grupos_consorcio").select("id,capacidade_total,data_primeira_assembleia").in("id", ids) : { data: [], error: null };
   if (grupos.error) throw new Error(grupos.error.message);

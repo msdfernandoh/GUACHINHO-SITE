@@ -20,8 +20,8 @@ async function baixarPdf(clienteId: string, mes: string) {
   }
 }
 
-export function BaixarTodos({ total, busca, mes, mesNome, somenteReajustes }: {
-  total: number; busca: string; mes: string; mesNome: string; somenteReajustes: boolean;
+export function BaixarTodos({ total, busca, mes, mesNome, somenteReajustes, consultor }: {
+  total: number; busca: string; mes: string; mesNome: string; somenteReajustes: boolean; consultor: string;
 }) {
   const [progresso, setProgresso] = useState<{ feitos: number; total: number } | null>(null);
   const [aviso, setAviso] = useState<{ erro: boolean; texto: string } | null>(null);
@@ -30,7 +30,7 @@ export function BaixarTodos({ total, busca, mes, mesNome, somenteReajustes }: {
     setAviso(null);
     setProgresso({ feitos: 0, total });
     try {
-      const clientes = await listarClientesParaDownload(busca, mes, somenteReajustes);
+      const clientes = await listarClientesParaDownload(busca, mes, somenteReajustes, consultor);
       setProgresso({ feitos: 0, total: clientes.length });
       const { default: JSZip } = await import("jszip");
       const zip = new JSZip();

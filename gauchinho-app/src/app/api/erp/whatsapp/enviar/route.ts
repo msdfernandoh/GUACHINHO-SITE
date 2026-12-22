@@ -33,11 +33,13 @@ export async function POST(request: Request) {
         try {
             wamid = await enviarMensagem(app, i.phone_number_id!, token, { to: b.para, type: b.tipo, ...(b.tipo === "text" ? { text: { body: b.texto } } : { template: { name: b.template_nome, language: { code: b.idioma } } }) });
         }
-        catch {
-            const { error } = await db.from("whatsapp_mensagens").update({ status: "unknown", erro: "Envio não confirmado. Confira o histórico e o painel Meta antes de repetir." }).eq("id", b.id_envio).eq("empresa_id", i.empresa_id).eq("instancia_id", i.id);
+        catch (falha) {
+            // graph() expõe somente código e subcódigo da Meta.
+            const codigo = falha instanceof Error ? falha.message.match(/\(código \d+, subcódigo \d+\)/)?.[0] : undefined;
+            const { error } = await db.from("whatsapp_mensagens").update({ status: "unknown", erro: "Envio não confirmado" + (codigo ? " " + codigo : "") + ". Confira o histórico e o painel Meta antes de repetir." }).eq("id", b.id_envio).eq("empresa_id", i.empresa_id).eq("instancia_id", i.id);
             if (error)
                 return NextResponse.json({ error: "Falha ao registrar o resultado. Confira o histórico antes de repetir." }, { status: 503 });
-            return NextResponse.json({ error: "A Meta não confirmou o envio. Confira token, permissões, destinatário de teste e janela de atendimento. Não repita sem conferir o histórico." }, { status: 502 });
+            return NextResponse.json({ error: "A Meta não confirmou o envio" + (codigo ? " " + codigo : "") + ". Confira token, permissões, destinatário de teste e janela de atendimento. Não repita sem conferir o histórico." }, { status: 502 });
         }
         // Webhook pode chegar antes da resposta Graph. Preservar eventual status mais avançado.
         const existing = await db.from("whatsapp_mensagens").select("id,status,erro").eq("empresa_id", i.empresa_id).eq("instancia_id", i.id).eq("wa_message_id", wamid).maybeSingle();

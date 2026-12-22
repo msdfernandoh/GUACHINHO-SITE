@@ -1,8 +1,9 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { numeroCanonico } from "./validation";
 /** Números vindos da Meta já trazem o DDI: só limpar e validar. */
 function numeroDaMeta(v: string | null | undefined) {
-  const d = String(v ?? "").replace(/\D/g, "");
+  const d = numeroCanonico(String(v ?? ""));
   return /^[1-9]\d{7,14}$/.test(d) ? d : null;
 }
 

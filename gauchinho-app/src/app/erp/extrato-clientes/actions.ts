@@ -1,23 +1,27 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
-import { requireErpRouteAccess } from "@/lib/erp/erp-acesso-server";
+import { notFound } from "next/navigation";
+import { acessoExtrato } from "@/lib/erp/extrato-escopo";
+import { participantesDoExtrato } from "@/lib/erp/extrato-cliente";
 import { obterExtratoCliente } from "@/lib/erp/extrato-cliente-dados";
 
 export async function carregarExtratoCliente(clienteId: string, historico = "todos", mesReferencia = "") {
-  const { empresaAtiva } = await requireErpRouteAccess("extrato-clientes");
-  return obterExtratoCliente(await createClient(), empresaAtiva.id, clienteId, historico, mesReferencia);
+  const { db, empresaId, participantes } = await acessoExtrato();
+  const dados = await obterExtratoCliente(db, empresaId, clienteId, historico, mesReferencia, participantes);
+  // Cliente de outro consultor: não revela nem o cadastro.
+  if (participantes && !dados.cotas.length) notFound();
+  return dados;
 }
 
 /** Todos os clientes do filtro atual, sem a paginação da tela, para o download em lote. */
-export async function listarClientesParaDownload(busca: string, mes: string, somenteReajustes: boolean) {
-  const { empresaAtiva } = await requireErpRouteAccess("extrato-clientes");
+export async function listarClientesParaDownload(busca: string, mes: string, somenteReajustes: boolean, consultor = "") {
+  const { db, empresaId, gestao, participantes } = await acessoExtrato();
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) throw new Error("Competência inválida.");
-  const db = await createClient();
   const clientes: { id: string; nome: string }[] = [];
   for (let pagina = 1; ; pagina++) {
-    const { data, error } = await db.rpc("rpc_listar_extratos_clientes", {
-      p_empresa_id: empresaAtiva.id, p_busca: busca.trim().slice(0, 100), p_mes: somenteReajustes ? mes : null, p_pagina: pagina,
+    const { data, error } = await db.rpc("rpc_listar_extratos_consultor", {
+      p_empresa_id: empresaId, p_participantes: participantesDoExtrato(gestao, participantes ?? [], consultor),
+      p_busca: busca.trim().slice(0, 100), p_mes: somenteReajustes ? mes : null, p_pagina: pagina,
     });
     if (error) throw new Error("Não foi possível listar os clientes.");
     const lista = data as { total: number; clientes: { id: string; nome: string }[] };
@@ -27,11 +31,14 @@ export async function listarClientesParaDownload(busca: string, mes: string, som
 }
 
 export async function registrarEnvioExtrato(clienteId: string, mes: string) {
-  const { empresaAtiva } = await requireErpRouteAccess("extrato-clientes");
+  const { db, empresaId, participantes } = await acessoExtrato();
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes) || !/^[0-9a-f-]{36}$/i.test(clienteId)) throw new Error("Cliente ou competência inválidos.");
-  const db = await createClient();
+  if (participantes) {
+    const { data, error } = await db.rpc("rpc_listar_extratos_consultor", { p_empresa_id: empresaId, p_participantes: participantes });
+    if (error || !(data as { ids: string[] }).ids.includes(clienteId)) throw new Error("Cliente fora da sua carteira.");
+  }
   const { error } = await db.from("extratos_clientes_envios").upsert({
-    empresa_id: empresaAtiva.id, cliente_id: clienteId, competencia: mes + "-01",
+    empresa_id: empresaId, cliente_id: clienteId, competencia: mes + "-01",
   }, { onConflict: "empresa_id,cliente_id,competencia", ignoreDuplicates: true });
   if (error) throw new Error("Não foi possível registrar o envio.");
 }

@@ -17,6 +17,15 @@ somente leitura (`/app-indicador?visualizar=<participante>`), sem trocar de sess
 Sem migration. Veja o
 [relatório](relatorios-fases/CONTATOS-PARCEIROS-IMPORTACAO-CELULAR-2026-12-22.md).
 
+### Régua de WhatsApp ativada e extrato por consultor (22/12/2026)
+
+As tabelas do atendimento e da régua estão em produção. Celulares brasileiros são
+guardados sempre com o nono dígito (`whatsapp_numero_canonico`). No Extrato de
+Clientes, a gestão filtra por consultor e os demais papéis veem somente a própria
+carteira, com a regra aplicada no servidor. A conexão dos números na Meta e o envio
+real seguem pendentes. Relatório em
+[Régua ativada e extrato por consultor](relatorios-fases/WHATSAPP-REGUA-ATIVACAO-E-EXTRATO-POR-CONSULTOR-2026-12-22.md).
+
 ### Extrato de Clientes somente com cotas ativas (22/12/2026)
 
 Contempladas e canceladas não entram no extrato. Lance não pago volta a `ativa`
@@ -254,7 +263,7 @@ os cadastros da empresa ativa. O envio usa templates aprovados na conta
 Meta, autorização registrada e reserva idempotente. A resposta de leads
 e contatos pode incluir imagem ou vídeo na janela de atendimento. Os PDFs
 do boleto e do extrato e a imagem da contemplação seguem no template de
-serviço. A publicação e a homologação com a Meta estão pendentes.
+serviço. A homologação com a Meta está pendente.
 Relatório em `docs/relatorios-fases/WHATSAPP-REGUA-INTELIGENTE-2026-11-29.md`.
 
 

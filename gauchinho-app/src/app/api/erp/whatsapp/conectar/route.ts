@@ -75,7 +75,9 @@ export async function POST(request: Request) {
     }
     catch (e) {
         if (tentativa) {
-            await createAdminClient().from("whatsapp_instancias").update({ status: "erro", ultimo_erro: "Conexão não concluída. Verifique a autorização, os ativos e as credenciais na Meta.", revisao: tentativa.revisao + 1, updated_at: new Date().toISOString() }).eq("empresa_id", tentativa.empresa_id).eq("id", tentativa.id).eq("revisao", tentativa.revisao).neq("status", "suspenso");
+            // Mensagens daqui já são seguras: código da Meta ou orientação, nunca token ou resposta bruta.
+            const motivo = "Conexão não concluída. " + (e instanceof Error ? e.message.slice(0, 400) : "Verifique a autorização na Meta.");
+            await createAdminClient().from("whatsapp_instancias").update({ status: "erro", ultimo_erro: motivo, revisao: tentativa.revisao + 1, updated_at: new Date().toISOString() }).eq("empresa_id", tentativa.empresa_id).eq("id", tentativa.id).eq("revisao", tentativa.revisao).neq("status", "suspenso");
         }
         return NextResponse.json({ error: e instanceof z.ZodError ? "Parâmetros de conexão inválidos." : e instanceof Error ? e.message : "Falha ao conectar" }, { status: 400 });
     }

@@ -143,3 +143,22 @@ export function sorteiosExtrato(
     };
   });
 }
+
+/** Papéis que veem a carteira de todos os consultores. */
+export function veTodosOsExtratos(papel: string | null | undefined) {
+  return ["super_admin", "admin_empresa", "gestor"].includes(papel ?? "");
+}
+
+/** null = carteira completa. Quem não é da gestão fica preso aos próprios vínculos, mesmo que informe outro consultor. */
+export function participantesDoExtrato(gestao: boolean, proprios: string[], escolhido?: string): string[] | null {
+  if (!gestao) return proprios;
+  return escolhido && /^[0-9a-f-]{36}$/i.test(escolhido) ? [escolhido] : null;
+}
+
+type ComConsultor = { participante_comercial_id?: string | null };
+/** Consultor efetivo: cota, depois venda, depois cadastro do cliente (mesma regra da lista e da régua). */
+export function cotaDoConsultor(cota: ComConsultor, venda: ComConsultor | null | undefined, cliente: ComConsultor, participantes: string[] | null) {
+  if (!participantes) return true;
+  const consultor = cota.participante_comercial_id ?? venda?.participante_comercial_id ?? cliente.participante_comercial_id;
+  return Boolean(consultor && participantes.includes(consultor));
+}

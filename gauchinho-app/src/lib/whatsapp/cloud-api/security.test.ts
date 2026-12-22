@@ -23,6 +23,7 @@ describe("assinatura webhook", () => {
 });
 describe("cadastro e eventos Meta", () => {
     it("normaliza E164 e compara retornos formatados", () => { expect(numeroE164("+55 (66) 99999-1234")).toBe("+5566999991234"); expect(numerosConferem("+5566999991234", "55 66 99999-1234")).toBe(true); expect(numerosConferem("+5566999991234", "+5566999995678")).toBe(false); expect(numerosConferem(null, null)).toBe(false); });
+    it("aceita o celular brasileiro que a Meta devolve sem o nono dígito", () => { expect(numerosConferem("+5566996086030", "+55 66 9608-6030")).toBe(true); expect(numerosConferem("+5566996086030", "+55 66 9608-6031")).toBe(false); expect(numerosConferem("+5566935311234", "+55 66 3531-1234")).toBe(false); });
     it("nega número sem DDI e número excessivo", () => { expect(() => numeroE164("66999991234")).toThrow(); expect(() => numeroE164("+" + "1".repeat(16))).toThrow(); });
     it("mantém apenas domínio HTTPS sem credenciais ou caminhos", () => { expect(origemConexao("admin.example.com")).toBe("https://admin.example.com"); for (const d of ["http://admin.example.com", "https://u:p@admin.example.com", "https://admin.example.com/a", "https://admin.example.com?q=a"])
         expect(() => origemConexao(d)).toThrow(); });

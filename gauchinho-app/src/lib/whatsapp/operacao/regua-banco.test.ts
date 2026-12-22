@@ -55,6 +55,7 @@ beforeAll(async () => {
   await carregar("349_whatsapp_templates_envios");
   await carregar("20261127050308_whatsapp_atendimento_regua_comercial");
   await carregar("20261129202338_whatsapp_regua_inteligente");
+  await carregar("367_whatsapp_nono_digito");
   await db.query("insert into whatsapp_templates(id,empresa_id,waba_id,nome,idioma,status,meta_id,categoria) values($1,$2,'123456','teste','pt_BR','APPROVED','87654','UTILITY')", [modelo, empresa]);
 }, 30000);
 afterAll(async () => db.close());
@@ -135,4 +136,18 @@ it("identifica o boleto por cota e competência mesmo quando o controle possui d
   };
   expect((await reservar(primeira)).rows[0].ok).toBe(true);
   expect((await reservar(segunda)).rows[0].ok).toBe(false);
+});
+
+it("reconhece a resposta e o SAIR que a Meta entrega sem o nono dígito", async () => {
+  const canonico = async (v: string) => (await db.query<{ n: string }>("select whatsapp_regua_numero($1) n", [v])).rows[0].n;
+  expect(await canonico("(66) 9608-6030")).toBe("5566996086030");
+  expect(await canonico("(66) 99608-6030")).toBe("5566996086030");
+  expect(await canonico("(66) 3531-1234")).toBe("556635311234");
+  expect(await canonico("+1 555 195 7924")).toBe("15551957924");
+  await db.query("insert into whatsapp_mensagens(empresa_id,instancia_id,direcao,contato_numero,tipo,conteudo) values($1,$2,'enviada','5566996086030','text','Olá'),($1,$2,'recebida','556696086030','text','SAIR')", [empresa, instancia]);
+  const conversas = await db.query<{ numero: string; ultima_recebida_em: Date | null }>("select numero,ultima_recebida_em from whatsapp_conversas where right(numero,4)='6030'");
+  expect(conversas.rows).toHaveLength(1);
+  expect(conversas.rows[0].numero).toBe("5566996086030");
+  expect(conversas.rows[0].ultima_recebida_em).not.toBeNull();
+  expect((await db.query("select 1 from whatsapp_descadastros where numero='5566996086030'")).rows).toHaveLength(1);
 });
