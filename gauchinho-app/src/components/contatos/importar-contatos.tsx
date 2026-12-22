@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { FileUp, Smartphone } from "lucide-react";
+import { FileUp, Smartphone, Users } from "lucide-react";
 import {
   contatosDoSeletor,
   dividirEmLotes,
@@ -15,7 +15,7 @@ type ResultadoSalvar = { ok: boolean; count?: number; duplicatesIgnored?: number
 
 /**
  * Importação de contatos frios: arquivo CSV/VCF (qualquer aparelho) e
- * "Extrair contatos do celular" pela Contact Picker API, que só existe no
+ * a agenda pela Contact Picker API, que só existe no
  * Chrome do Android — o próprio usuário escolhe quais contatos compartilhar.
  */
 export function ImportarContatos({
@@ -29,6 +29,7 @@ export function ImportarContatos({
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [seletor, setSeletor] = useState(false);
+  const [guiaTodos, setGuiaTodos] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [mensagem, setMensagem] = useState<{ texto: string; ok: boolean } | null>(null);
 
@@ -87,16 +88,27 @@ export function ImportarContatos({
   return (
     <div className="space-y-2">
       <div className={`flex flex-wrap gap-2 ${variante === "app" ? "flex-col sm:flex-row" : "justify-end"}`}>
-        {seletor && (
-          <button type="button" disabled={ocupado} className={botaoPrimario} onClick={extrairDoCelular}>
-            <Smartphone className="h-4 w-4" />Extrair contatos do celular
+        {seletor && (<>
+          <button type="button" disabled={ocupado} aria-expanded={guiaTodos} className={botaoPrimario} onClick={() => setGuiaTodos((aberto) => !aberto)}>
+            <Users className="h-4 w-4" />Trazer todos os contatos
           </button>
-        )}
+          <button type="button" disabled={ocupado} className={botaoSecundario} onClick={extrairDoCelular}>
+            <Smartphone className="h-4 w-4" />Escolher contatos
+          </button>
+        </>)}
         <input ref={inputRef} hidden type="file" accept=".csv,.vcf,text/csv,text/vcard,text/x-vcard" onChange={(event) => importarArquivo(event.target.files?.[0])} />
         <button type="button" disabled={ocupado} className={seletor ? botaoSecundario : botaoPrimario} onClick={() => inputRef.current?.click()}>
           <FileUp className="h-4 w-4" />{ocupado ? "Importando…" : "Importar CSV ou VCF"}
         </button>
       </div>
+      {seletor && guiaTodos && (
+        <div data-testid="guia-todos" className={`space-y-3 rounded-xl border p-4 text-left text-sm ${variante === "app" ? "border-zinc-700 text-zinc-200" : "border-slate-300 bg-white text-slate-800"}`}>
+          <p><b>Agenda inteira num arquivo só.</b> No app Contatos do Google: “Organizar” › “Exportar para arquivo” › salve. Em outros aparelhos: menu › “Gerenciar contatos” › “Exportar”. Depois volte aqui e envie o arquivo.</p>
+          <button type="button" disabled={ocupado} className={botaoPrimario} onClick={() => inputRef.current?.click()}><FileUp className="h-4 w-4" />Enviar arquivo com todos</button>
+          <p>Ou abra a agenda: se o seu Chrome mostrar a caixa de selecionar todos no topo, marque e conclua.</p>
+          <button type="button" disabled={ocupado} className={botaoSecundario} onClick={extrairDoCelular}><Smartphone className="h-4 w-4" />Abrir agenda</button>
+        </div>
+      )}
       {!seletor && variante === "app" && (
         <p className="text-xs leading-relaxed text-zinc-400" data-testid="orientacao-vcf">
           Neste navegador não dá para escolher os contatos direto da agenda (isso só funciona no Chrome do Android).

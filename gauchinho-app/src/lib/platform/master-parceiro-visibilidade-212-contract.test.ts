@@ -38,7 +38,7 @@ describe("fase 212 — parceiro e domínio visíveis no SaaS", () => {
     );
     const proxy = readFileSync(resolve(root, "gauchinho-app/src/proxy.ts"), "utf8");
     expect(loader).toContain("catalogo_menus, secoes_home, configuracao_footer, logo_padrao_url");
-    expect(page).toContain("menus={result.view.modelo_menus}");
+    expect(page).toContain("menus={contempladas ? menuSiteRaconSinop(result.view.modelo_menus) : result.view.modelo_menus}");
     expect(page).toContain("secoes={result.view.modelo_secoes}");
     expect(proxy).toContain("partnerOperationalPaths");
     expect(proxy).toContain('"/grupos"');

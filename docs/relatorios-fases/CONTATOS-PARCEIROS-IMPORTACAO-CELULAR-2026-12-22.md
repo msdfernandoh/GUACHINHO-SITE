@@ -34,7 +34,7 @@ master.
 |---|---|---|
 | Lib pura | `src/lib/contatos/importacao.ts` | Parsers CSV/VCF, consolidação por telefone, conversão do Contact Picker, detecção de suporte e lotes de 500 |
 | Lib servidor | `src/lib/contatos/parceiros.ts` | Lista de parceiros da empresa, indicador do participante (só leitura) e gravação compartilhada (`salvarContatosDoUsuario`, sob RLS) |
-| Componente | `src/components/contatos/importar-contatos.tsx` | Botões **Extrair contatos do celular** (só com `navigator.contacts.select`) e **Importar CSV ou VCF**, com envio em lotes |
+| Componente | `src/components/contatos/importar-contatos.tsx` | Botões **Trazer todos os contatos** e **Escolher contatos** (só com `navigator.contacts.select`) e **Importar CSV ou VCF**, com envio em lotes |
 | Admin | `src/app/admin/contatos/{actions,page,ui}` | Filtro **Contatos de** (só master): Meus contatos · Todos os parceiros · parceiro específico; coluna **Importado por**; master pode classificar, etiquetar, descartar e direcionar contatos de parceiros; atribuição no **Enviar para lead** |
 | App do parceiro | `src/app/app-indicador/contatos/*` + atalho no painel | Página **Meus contatos**: importação, seletor do celular, contadores (contatos/no funil/vendas), lista "Seus contatos no funil" e selo por contato (Contato frio · No funil · Venda) |
 
@@ -52,7 +52,7 @@ O próprio usuário escolhe quais contatos compartilhar.
   (`contatos_usuario_*_own`: dono = `current_usuario_id()` + vínculo ativo em
   `empresa_usuarios`). O parceiro já tem vínculo ativo, então **não houve migration**.
 - Contatos de parceiros no admin usam o service role **somente** após conferir
-  `usuario.perfil = 'master'`, sempre filtrando `empresa_id` da empresa ativa e
+  `ehMasterDaEmpresa` (perfil master **e** papel `admin_empresa`/`super_admin` no vínculo ativo), sempre filtrando `empresa_id` da empresa ativa e
   `usuario_id` dentro da lista de parceiros dessa empresa. `dono` inválido na
   URL volta para "Meus contatos".
 - Importação enviada em lotes de 500 para respeitar o limite de 1 MB das server actions.
@@ -87,3 +87,40 @@ responsável na régua.
 - Leads criados por outros caminhos (formulário, CRM manual) com telefone de
   contato de parceiro **não** são atribuídos automaticamente — por decisão, só o
   direcionamento explícito atribui.
+
+## Complemento — visão do master, "trazer todos" e testes corrigidos
+
+### Produtividade e app como visualizador
+
+- **Meus contatos** mostra ao master o painel **Consultores e parceiros**, com
+  **Produtividade e comissões** e **Ver app** em cada pessoa.
+- `/admin/contatos/consultores/[participante]`: leads, funil, conversão, vendas
+  (regra oficial `carregarResumoVendasMes`) e comissões previstas, pagas e a
+  receber, por mês e no total.
+- `/app-indicador?visualizar=<participante>` abre painel, comissões e contatos da
+  pessoa em **somente leitura**. A sessão não muda; o servidor exige
+  `ehMasterDaEmpresa` e que a pessoa seja da equipe ativa da empresa. Botões que
+  gravam somem, e `resolveIndicadorAppSession` não faz o reparo de cadastro.
+- Pessoas inativas têm produtividade, mas não têm visualização do app.
+
+### Trazer todos os contatos
+
+Nenhum site consegue ler a agenda inteira sem a pessoa confirmar na tela do
+navegador (Contact Picker API), e a caixa de selecionar todos depende da versão
+do Chrome. **Trazer todos os contatos** orienta a exportar a agenda em um só
+arquivo; **Escolher contatos** abre a agenda para seleção.
+
+### Correções
+
+- `updateContactAction` passou a aceitar só os campos do contato.
+- Quatro testes de contrato estavam defasados (o código havia mudado em
+  publicações anteriores): filtro "Todos os meses" em Vendas, parcela de nova
+  cota na formalização, migration atual dos menus do ERP e menu com
+  Contempladas/Eventos no site parceiro. Só os testes mudaram.
+
+### Validação do complemento
+
+- Páginas reais renderizadas para as 13 pessoas da equipe com dados de produção,
+  em leitura, com escritas bloqueadas: nenhuma escrita tentada.
+- Não conferido no navegador: a sessão do localhost expirou. O seletor em
+  aparelho Android real também não foi testado.

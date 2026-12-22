@@ -28,8 +28,8 @@ describe("importação de Meus contatos", () => {
 
   it("só o master enxerga contatos de parceiros e o lead novo nasce atribuído ao parceiro", () => {
     const source = readFileSync(resolve(process.cwd(), "src/app/admin/contatos/actions.ts"), "utf8");
-    expect(source).toContain('ctx.usuario.perfil !== "master") return proprio');
-    expect(source).toContain('if (ctx.usuario.perfil !== "master") return null;');
+    expect(source).toContain("!ehMasterDaEmpresa(ctx)) return proprio");
+    expect(source).toContain("if (!ehMasterDaEmpresa(ctx)) return null;");
     expect(source).toContain('.in("usuario_id", usuarioIds)');
     expect(source).toContain('data.action !== "created"');
     expect(source).toContain("participante_comercial_id: parceiro.participanteId");

@@ -4,14 +4,17 @@
 
 Parceiros de negócio (participante com login e `usuarios.perfil = 'parceiro'`)
 importam contatos frios no app (`/app-indicador/contatos`) por CSV/VCF ou pelo
-botão **Extrair contatos do celular** (Contact Picker API, só Chrome do
+botões **Trazer todos os contatos** e **Escolher contatos** (Contact Picker API, só Chrome do
 Android; nos demais, orientação para exportar `.vcf`). Os contatos ficam em
 `contatos_usuario` com o `usuario_id` do parceiro e não são leads. No admin,
 **Meus contatos** ganhou o filtro **Contatos de** (só master): meus, todos os
 parceiros ou um parceiro. No **Enviar para lead**, se o contato é de parceiro e
 o lead é novo, o lead nasce com `participante_comercial_id` e indicação do
 parceiro; lead existente não é reatribuído. O parceiro acompanha etapa e venda
-só desses leads. Sem migration. Veja o
+só desses leads. O master da empresa também abre a produtividade e as comissões
+de cada consultor ou parceiro (`/admin/contatos/consultores/[id]`) e o app deles em
+somente leitura (`/app-indicador?visualizar=<participante>`), sem trocar de sessão.
+Sem migration. Veja o
 [relatório](relatorios-fases/CONTATOS-PARCEIROS-IMPORTACAO-CELULAR-2026-12-22.md).
 
 ### Origens de cotas contempladas por empresa (21/12/2026)

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getCurrentTenantContext } from "@/lib/tenant/context";
+import { hrefVisao, resolverVisaoApp } from "@/lib/app-indicador/visao";
+import { FaixaVisualizador } from "@/components/app-indicador/faixa-visualizador";
 import { getResolvedTenant } from "@/lib/tenant/get-resolved-empresa";
 import { isRaconModel } from "@/lib/tenant/model-family";
 import { AppIndicadorTheme } from "@/components/app-indicador/app-indicador-theme";
@@ -17,19 +18,20 @@ const brl = (v: number) => new Intl.NumberFormat("pt-BR", { style: "currency", c
 
 type LeadIndicacao = { nome: string | null; empresa_id: string; etapa_id: string | null; status: string | null; fechado?: boolean | null; telefone_normalizado?: string | null };
 
-export default async function ContatosParceiroPage({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
+export default async function ContatosParceiroPage({ searchParams }: { searchParams: Promise<{ page?: string; visualizar?: string }> }) {
   const tenant = await getResolvedTenant();
   const racon = isRaconModel(tenant?.siteModel);
-  const { empresaAtiva, usuario } = await getCurrentTenantContext();
+  const { empresaAtiva, usuario, visualizando } = await resolverVisaoApp(searchParams);
   if (!empresaAtiva || !usuario) redirect("/app-indicador/login");
-  const { participante, indicador } = await resolveIndicadorAppSession(empresaAtiva.id, usuario.id);
-  if (!participante) redirect("/app-indicador");
+  const { participante, indicador } = await resolveIndicadorAppSession(empresaAtiva.id, usuario.id, { somenteLeitura: Boolean(visualizando) });
+  if (!participante) redirect(hrefVisao("/app-indicador", visualizando));
 
   const params = await searchParams;
   const pedida = Number(params.page);
   const page = Number.isInteger(pedida) && pedida > 0 && pedida < 100000 ? pedida : 1;
-  const supabase = await createClient();
   const db = createAdminClient({ noStore: true });
+  // O próprio dono lê sob RLS; o master (já validado) lê só esta pessoa/empresa.
+  const supabase = visualizando ? db : await createClient();
 
   // Contatos frios do próprio parceiro (RLS: só os dele).
   const [{ data: contatos, count, error }, { data: indicacoes }, { data: etapas }] = await Promise.all([
@@ -79,8 +81,9 @@ export default async function ContatosParceiroPage({ searchParams }: { searchPar
 
   return (
     <AppIndicadorTheme racon={racon}>
+      {visualizando && <FaixaVisualizador {...visualizando} />}
       <main className="min-h-screen bg-zinc-950 px-4 py-6 text-white">
-        <Link href="/app-indicador" className="text-sm font-bold text-amber-400">← Meu negócio</Link>
+        <Link href={hrefVisao("/app-indicador", visualizando)} className="text-sm font-bold text-amber-400">← Meu negócio</Link>
         <h1 className="mt-3 text-3xl font-black">Meus contatos</h1>
         <p className="mt-2 text-sm text-zinc-400">
           Traga os contatos do seu celular. Eles ficam guardados como contatos frios — não viram indicação na hora.
@@ -88,7 +91,7 @@ export default async function ContatosParceiroPage({ searchParams }: { searchPar
         </p>
 
         <section className="mt-5 rounded-2xl border border-zinc-800 bg-zinc-900 p-4">
-          <ImportarContatosParceiro />
+          {visualizando ? <p className="text-sm text-zinc-400">Importação desativada no modo visualizador.</p> : <ImportarContatosParceiro />}
         </section>
 
         <section className="mt-5 grid grid-cols-3 gap-3 text-center">
@@ -134,9 +137,9 @@ export default async function ContatosParceiroPage({ searchParams }: { searchPar
           )}
           {totalPages > 1 && (
             <nav className="mt-3 flex items-center justify-between text-sm">
-              {page > 1 ? <Link href={`/app-indicador/contatos?page=${page - 1}`} className="font-bold text-amber-400">← Anterior</Link> : <span />}
+              {page > 1 ? <Link href={hrefVisao(`/app-indicador/contatos?page=${page - 1}`, visualizando)} className="font-bold text-amber-400">← Anterior</Link> : <span />}
               <span className="text-zinc-400">Página {page} de {totalPages}</span>
-              {page < totalPages ? <Link href={`/app-indicador/contatos?page=${page + 1}`} className="font-bold text-amber-400">Próxima →</Link> : <span />}
+              {page < totalPages ? <Link href={hrefVisao(`/app-indicador/contatos?page=${page + 1}`, visualizando)} className="font-bold text-amber-400">Próxima →</Link> : <span />}
             </nav>
           )}
         </section>

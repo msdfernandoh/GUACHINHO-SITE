@@ -13,7 +13,7 @@ type ParticipanteApp = {
   status: string | null;
 };
 
-export async function resolveIndicadorAppSession(empresaId: string, usuarioId: string) {
+export async function resolveIndicadorAppSession(empresaId: string, usuarioId: string, opcoes: { somenteLeitura?: boolean } = {}) {
   const admin = createAdminClient({ noStore: true });
   const { data: participantes, error: participantesError } = await admin
     .from("participantes_comerciais")
@@ -43,7 +43,7 @@ export async function resolveIndicadorAppSession(empresaId: string, usuarioId: s
   // Contas antigas do app podiam ter Auth, usuário e participante criados sem
   // a última linha de programa_indicadores. Recompõe somente o vínculo do
   // próprio usuário autenticado e apenas quando CPF e telefone são válidos.
-  if (!indicador) {
+  if (!indicador && !opcoes.somenteLeitura) {
     const { data: usuario } = await admin
       .from("usuarios")
       .select("auth_user_id,telefone")

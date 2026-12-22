@@ -5,7 +5,8 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireCurrentTenantContext } from "@/lib/tenant/context";
 import { normalizarTelefoneContato as digits, type ContactInput } from "@/lib/contatos/importacao";
-import { buscarIndicadorDoParticipante, listarParceirosDaEmpresa, salvarContatosDoUsuario } from "@/lib/contatos/parceiros";
+import { ehMasterDaEmpresa } from "@/lib/auth/master-empresa";
+import { buscarIndicadorDoParticipante, listarEquipeComercial, listarParceirosDaEmpresa, salvarContatosDoUsuario } from "@/lib/contatos/parceiros";
 import { digitsOnlyPhone } from "@/lib/utils/format";
 
 export type { ContactInput };
@@ -36,7 +37,7 @@ export type ContactOwnerFilter = string | undefined;
 async function resolverEscopoLeitura(dono: ContactOwnerFilter) {
   const ctx = await requireCurrentTenantContext();
   const proprio = { ...ctx, db: await createClient(), usuarioIds: [ctx.usuario.id], dono: "meus" as string, donos: {} as Record<string, string> };
-  if (!dono || dono === "meus" || ctx.usuario.perfil !== "master") return proprio;
+  if (!dono || dono === "meus" || !ehMasterDaEmpresa(ctx)) return proprio;
   const parceiros = await listarParceirosDaEmpresa(ctx.empresaAtiva.id);
   const donos = Object.fromEntries(parceiros.map((p) => [p.usuarioId, p.nome]));
   if (dono === "parceiros") return { ...ctx, db: createAdminClient({ noStore: true }), usuarioIds: parceiros.map((p) => p.usuarioId), dono, donos };
@@ -50,7 +51,7 @@ async function resolverEscopoContato(id: string) {
   const db = await createClient();
   const { data: proprio } = await db.from("contatos_usuario").select("id,usuario_id").eq("id", id).eq("empresa_id", ctx.empresaAtiva.id).eq("usuario_id", ctx.usuario.id).maybeSingle();
   if (proprio) return { ...ctx, db, donoId: ctx.usuario.id, parceiro: null };
-  if (ctx.usuario.perfil !== "master") return null;
+  if (!ehMasterDaEmpresa(ctx)) return null;
   const admin = createAdminClient({ noStore: true });
   const { data: alheio } = await admin.from("contatos_usuario").select("id,usuario_id").eq("id", id).eq("empresa_id", ctx.empresaAtiva.id).maybeSingle();
   if (!alheio) return null;
@@ -69,7 +70,7 @@ export async function saveContactsAction(items: ContactInput[]) {
 export async function updateContactAction(id: string, input: ContactInput) {
   const escopo = await resolverEscopoContato(id);
   if (!escopo) return { ok: false, error: "Contato não encontrado." };
-  const { error } = await escopo.db.from("contatos_usuario").update({ ...input, tags: normalizeTags(input.tags), telefone_normalizado: digits(input.telefone), updated_at: new Date().toISOString() }).eq("id", id).eq("empresa_id", escopo.empresaAtiva.id).eq("usuario_id", escopo.donoId);
+  const { error } = await escopo.db.from("contatos_usuario").update({ nome: input.nome, telefone: input.telefone, email: input.email, empresa: input.empresa, profissao: input.profissao, observacoes: input.observacoes, tags: normalizeTags(input.tags), telefone_normalizado: digits(input.telefone), updated_at: new Date().toISOString() }).eq("id", id).eq("empresa_id", escopo.empresaAtiva.id).eq("usuario_id", escopo.donoId);
   if (error) return { ok: false, error: error.message };
   revalidatePath("/admin/contatos"); return { ok: true };
 }
@@ -212,10 +213,10 @@ export async function listMyContacts(filters: ContactListFilters = {}) {
 
 /** Opções do filtro "Contatos de" — só o master recebe a lista de parceiros. */
 export async function listContactOwnerOptions() {
-  const { usuario, empresaAtiva } = await requireCurrentTenantContext();
-  if (usuario.perfil !== "master") return { podeVerParceiros: false, parceiros: [] as Array<{ usuarioId: string; nome: string; ativo: boolean }> };
-  const parceiros = await listarParceirosDaEmpresa(empresaAtiva.id);
-  return { podeVerParceiros: true, parceiros: parceiros.map(({ usuarioId, nome, ativo }) => ({ usuarioId, nome, ativo })) };
+  const ctx = await requireCurrentTenantContext();
+  if (!ehMasterDaEmpresa(ctx)) return { podeVerParceiros: false, parceiros: [], equipe: [] };
+  const equipe = await listarEquipeComercial(ctx.empresaAtiva.id);
+  return { podeVerParceiros: true, parceiros: equipe.filter((p) => p.perfil === "parceiro"), equipe };
 }
 
 export async function listMyContactFilterOptions(dono?: string) {

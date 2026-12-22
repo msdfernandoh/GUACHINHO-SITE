@@ -21,8 +21,8 @@ describe("formalização — produto, modalidade e prazo separados", () => {
     expect(fields).toContain('type="radio"');
     expect(fields).toContain('name="modalidade_comissao_id"');
     expect(fields).toContain("const valorParcela = valorParcelaEfetiva");
-    expect(fields).toContain("return parcelaAceita;");
-    expect(fields).toContain("[aplicarAjustePromo, parcelaAjustada, parcelaAceita]");
+    expect(fields).toContain("return novaCotaCliente ? (valoresCatalogo?.parcela ?? 0) * quantidadeCotas : parcelaAceita;");
+    expect(fields).toContain("[aplicarAjustePromo, parcelaAjustada, parcelaAceita, novaCotaCliente, valoresCatalogo?.parcela, quantidadeCotas]");
     expect(fields).toContain("Parcela aceita no site");
     expect(fields).not.toContain("brl(modalidade.valor_parcela)");
     expect(fields).toContain("setSelectedModalidadeId(m.id)");

@@ -11,6 +11,6 @@ import Parceria from "@/app/app-indicador/parceria/page";
 import {confirmarRecebimentoNoAppAction} from "@/app/app-indicador/comissoes/actions";
 import {aceitarTermoAction} from "@/app/app-indicador/parceria/actions";
 describe("Bloqueio de URLs e acoes financeiras",()=>{
- it.each([["comissoes",Comissoes],["simulacao",Simulacao],["parceria",Parceria]] as const)("bloqueia %s antes de consultar dados",async(_,page)=>{await expect(page()).rejects.toThrow("REDIRECT:/app-indicador");expect(m.from).not.toHaveBeenCalled();});
+ it.each([["comissoes",Comissoes],["simulacao",Simulacao],["parceria",Parceria]] as const)("bloqueia %s antes de consultar dados",async(_,page)=>{await expect(page({})).rejects.toThrow("REDIRECT:/app-indicador");expect(m.from).not.toHaveBeenCalled();});
  it("nao confirma comissao nem aceita termo",async()=>{expect(await confirmarRecebimentoNoAppAction("previsao")).toMatchObject({ok:false});await expect(aceitarTermoAction(new FormData())).rejects.toThrow("sem acesso");expect(m.from).not.toHaveBeenCalled();expect(m.rpc).not.toHaveBeenCalled();});
 });

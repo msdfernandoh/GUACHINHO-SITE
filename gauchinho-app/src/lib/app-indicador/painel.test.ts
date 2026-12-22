@@ -18,5 +18,5 @@ vi.mock("@/lib/supabase/admin",()=>({createAdminClient:()=>({from:(table:string)
 import Page from "@/app/app-indicador/page";
 describe("Painel somente producao",()=>{
  beforeEach(()=>{m.tables=[];m.perfil="PRODUCAO";vi.clearAllMocks();});
- it("renderiza funil e fechado sem buscar nem enviar financeiro ou datas",async()=>{const html=renderToStaticMarkup(await Page());expect(html).toContain("Proposta enviada");expect(html).toContain("Valor fechado");expect(html).toContain("350.000,00");expect(html).not.toMatch(/Minhas comissões|Simulação|Recebimento e parceria|Conheça os nossos programas|EVENTO ATIVO|comissoes|simulacao|parceria/);expect(m.tables).not.toContain("comissao_previsoes_participantes");expect(m.event).not.toHaveBeenCalled();});
+ it("renderiza funil e fechado sem buscar nem enviar financeiro ou datas",async()=>{const html=renderToStaticMarkup(await Page({}));expect(html).toContain("Proposta enviada");expect(html).toContain("Valor fechado");expect(html).toContain("350.000,00");expect(html).not.toMatch(/Minhas comissões|Simulação|Recebimento e parceria|Conheça os nossos programas|EVENTO ATIVO|comissoes|simulacao|parceria/);expect(m.tables).not.toContain("comissao_previsoes_participantes");expect(m.event).not.toHaveBeenCalled();});
 });

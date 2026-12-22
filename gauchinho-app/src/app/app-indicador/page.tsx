@@ -3,7 +3,8 @@ import { resumirIndicacao } from "@/lib/app-indicador/producao";
 import Link from "next/link";
 import { obterMicrofranquia } from "@/lib/microfranquia/access";
 import { redirect } from "next/navigation";
-import { getCurrentTenantContext } from "@/lib/tenant/context";
+import { hrefVisao, resolverVisaoApp, type ParametrosVisao } from "@/lib/app-indicador/visao";
+import { FaixaVisualizador } from "@/components/app-indicador/faixa-visualizador";
 import { getResolvedTenant } from "@/lib/tenant/get-resolved-empresa";
 import { isRaconModel } from "@/lib/tenant/model-family";
 import { AppIndicadorTheme } from "@/components/app-indicador/app-indicador-theme";
@@ -19,21 +20,25 @@ const brl = (v: number) =>
   new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(
     v,
   );
-export default async function AppIndicadorPage() {
+export default async function AppIndicadorPage({ searchParams }: { searchParams?: ParametrosVisao }) {
   const tenant = await getResolvedTenant();
   const racon = isRaconModel(tenant?.siteModel);
-  const { empresaAtiva, usuario } = await getCurrentTenantContext();
+  const { empresaAtiva, usuario, visualizando } = await resolverVisaoApp(searchParams);
   if (!empresaAtiva || !usuario) redirect("/app-indicador/login");
   const db = createAdminClient({ noStore: true });
   const { participante, indicador } = await resolveIndicadorAppSession(
     empresaAtiva.id,
     usuario.id,
+    { somenteLeitura: Boolean(visualizando) },
   );
   if (!participante || !indicador)
     return (
-      <main className="p-6">
-        Seu acesso ainda não está vinculado ao programa.
-      </main>
+      <>
+        {visualizando && <FaixaVisualizador {...visualizando} />}
+        <main className="p-6">
+          {visualizando ? `${visualizando.nome} ainda não tem acesso ao programa do app. Consulte a produtividade no admin.` : "Seu acesso ainda não está vinculado ao programa."}
+        </main>
+      </>
     );
   const somenteProducao=await obterPerfilAcessoApp(empresaAtiva.id,usuario.id)==="PRODUCAO";
   const [{ data: indicacoes }, { data: previsoes }, eventoAtivo] = await Promise.all([
@@ -98,6 +103,7 @@ export default async function AppIndicadorPage() {
     modelos[indicador?.modelo_interesse ?? ""] ?? "Gerador de Possibilidades";
   return (
     <AppIndicadorTheme racon={racon}>
+      {visualizando && <FaixaVisualizador {...visualizando} />}
       <main className="min-h-screen bg-zinc-950 px-4 py-6 text-white">
         <header className="flex items-start justify-between gap-4">
           <div>
@@ -112,30 +118,30 @@ export default async function AppIndicadorPage() {
               {somenteProducao?"Colaborador — somente produção":modeloNegocio}
             </span>
           </div>
-          <div className="flex shrink-0 flex-col items-end gap-2"><Link href="/definir-senha?next=/app-indicador&modo=alterar" className="rounded-xl border border-zinc-700 px-3 py-2 text-xs font-bold">Mudar senha</Link><form action={logoutIndicadorAction}>
+          {!visualizando&&<div className="flex shrink-0 flex-col items-end gap-2"><Link href="/definir-senha?next=/app-indicador&modo=alterar" className="rounded-xl border border-zinc-700 px-3 py-2 text-xs font-bold">Mudar senha</Link><form action={logoutIndicadorAction}>
             <button
               type="submit"
               className="rounded-xl border border-zinc-700 px-3 py-2 text-xs font-bold text-zinc-200"
             >
               Trocar usuário
             </button>
-          </form></div>
+          </form></div>}
         </header>
       <div className={`mt-6 grid gap-3 ${somenteProducao?"grid-cols-1":"grid-cols-2"}`}>
-        <Link
+        {!visualizando&&<Link
           href="/app-indicador/indicar"
             className="rounded-2xl bg-amber-500 p-5 font-black text-zinc-950"
           >
             + Nova indicação
-          </Link>
+          </Link>}
           {!somenteProducao&&<Link
-            href="/app-indicador/comissoes"
+            href={hrefVisao("/app-indicador/comissoes", visualizando)}
             className="rounded-2xl border border-zinc-700 p-5 font-black"
           >
           Minhas comissões
         </Link>}
       </div>
-      <Link href="/app-indicador/contatos" className="mt-3 flex items-center justify-between rounded-2xl border border-amber-400/40 p-5 font-black">
+      <Link href={hrefVisao("/app-indicador/contatos", visualizando)} className="mt-3 flex items-center justify-between rounded-2xl border border-amber-400/40 p-5 font-black">
         <span>Meus contatos<span className="mt-1 block text-xs font-semibold text-zinc-400">Traga contatos do celular e acompanhe quem entrou no funil</span></span>
         <span className="text-amber-400">→</span>
       </Link>
@@ -147,7 +153,7 @@ export default async function AppIndicadorPage() {
           gerar
         />
       )}
-      {!somenteProducao&&<><Link
+      {!somenteProducao&&!visualizando&&<><Link
         href="/parceiros"
         className="mt-3 flex rounded-2xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-sm font-black text-amber-300 transition hover:bg-amber-400/20"
       >
@@ -156,7 +162,7 @@ export default async function AppIndicadorPage() {
       <nav className="mt-3 grid grid-cols-2 gap-3"><Link href="/app-indicador/simulacao" className="rounded-2xl border p-4 font-bold">Simulação</Link><Link href="/app-indicador/parceria" className="rounded-2xl border p-4 font-bold">Recebimento e parceria</Link></nav>
       {microfranquia&&<Link href="/app-indicador/equipe" className="mt-3 flex rounded-2xl border border-zinc-700 p-5 font-black">Minha equipe · colaboradores e resultados</Link>}
       <Link href="/app-indicador/equipe-fixa" className="mt-3 flex rounded-2xl border p-5 font-black">Colaboradores fixos · link de cadastro e produção</Link></>}
-      <InstalarAppIndicadorCard />
+      {!visualizando&&<InstalarAppIndicadorCard />}
         {!somenteProducao && linkNetwork && (
           <IndicadorLinkCard
             url={linkNetwork}
@@ -179,7 +185,7 @@ export default async function AppIndicadorPage() {
           <h2 className="mt-2 text-2xl font-black">{eventoAtivo.nome}</h2>
           <p className="mt-2 text-sm text-zinc-200">{eventoAtivo.data_evento ? new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "2-digit", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "America/Cuiaba" }).format(new Date(eventoAtivo.data_evento)) : "Data e horário a confirmar"}</p>
           <p className="mt-3 text-lg font-black text-amber-300">{eventoAtivo.vagas_disponiveis == null ? "Vagas sem limite definido" : `${eventoAtivo.vagas_disponiveis} vaga${eventoAtivo.vagas_disponiveis === 1 ? "" : "s"} ${eventoAtivo.vagas_disponiveis === 1 ? "disponível" : "disponíveis"}`}</p>
-          <div className="mt-4 flex flex-wrap gap-3"><Link href="/app-indicador/indicar?tipo=evento" className="inline-flex rounded-xl bg-amber-400 px-4 py-3 text-sm font-black text-zinc-950">Convidar para este evento</Link><Link href="/app-indicador/evento/lista-convidados" className="inline-flex rounded-xl border border-zinc-600 px-4 py-3 text-sm font-black text-zinc-100">Lista de convidados</Link></div>
+          {!visualizando&&<div className="mt-4 flex flex-wrap gap-3"><Link href="/app-indicador/indicar?tipo=evento" className="inline-flex rounded-xl bg-amber-400 px-4 py-3 text-sm font-black text-zinc-950">Convidar para este evento</Link><Link href="/app-indicador/evento/lista-convidados" className="inline-flex rounded-xl border border-zinc-600 px-4 py-3 text-sm font-black text-zinc-100">Lista de convidados</Link></div>}
         </section> : null}
         <section className="mt-6">
           <h2 className="text-xl font-black">Meus indicados</h2>

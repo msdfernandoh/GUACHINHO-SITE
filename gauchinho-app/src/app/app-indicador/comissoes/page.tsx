@@ -1,6 +1,7 @@
 import { obterPerfilAcessoApp } from "@/lib/app-indicador/perfil-acesso";
 import { redirect } from "next/navigation";
-import { getCurrentTenantContext } from "@/lib/tenant/context";
+import { hrefVisao, resolverVisaoApp, type ParametrosVisao } from "@/lib/app-indicador/visao";
+import { FaixaVisualizador } from "@/components/app-indicador/faixa-visualizador";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ComissoesMobile, type ComissaoMobileItem } from "@/components/app-indicador/comissoes-mobile";
 import { getResolvedTenant } from "@/lib/tenant/get-resolved-empresa";
@@ -38,16 +39,17 @@ type PrevisaoFranqueadora = {
   percentual_imposto?: number | string | null;
 };
 
-export default async function ComissoesDoAppPage() {
-  const { empresaAtiva, usuario } = await getCurrentTenantContext();
+export default async function ComissoesDoAppPage({ searchParams }: { searchParams?: ParametrosVisao }) {
+  const { empresaAtiva, usuario, visualizando } = await resolverVisaoApp(searchParams);
+  const inicio = hrefVisao("/app-indicador", visualizando);
   if (!empresaAtiva || !usuario) redirect("/app-indicador/login");
- if(await obterPerfilAcessoApp(empresaAtiva.id,usuario.id)==="PRODUCAO")redirect("/app-indicador");
+ if(await obterPerfilAcessoApp(empresaAtiva.id,usuario.id)==="PRODUCAO")redirect(inicio);
   // A sessão é validada antes do uso do cliente administrativo. Assim o app
   // lê somente as previsões do próprio participante, mas pode exibir o
   // snapshot fiscal canônico da franqueadora vinculado à mesma venda.
   const db = createAdminClient({ noStore: true });
-  const { participante, indicador } = await resolveIndicadorAppSession(empresaAtiva.id, usuario.id);
-  if (!participante || !indicador) redirect("/app-indicador");
+  const { participante, indicador } = await resolveIndicadorAppSession(empresaAtiva.id, usuario.id, { somenteLeitura: Boolean(visualizando) });
+  if (!participante || !indicador) redirect(inicio);
   const { data } = await db
     .from("comissao_previsoes_participantes")
     .select("id,venda_id,ordem_etapa,nome_etapa,competencia,base_calculo_valor,percentual_aplicado,valor_previsto,valor_pago,status,conferido_por_participante,snapshot_regra,venda:vendas(valor_credito,data_venda,data_primeira_parcela,cliente:clientes(nome))")
@@ -100,5 +102,5 @@ export default async function ComissoesDoAppPage() {
     };
   });
   const tenant = await getResolvedTenant();
-  return <ComissoesMobile nome={participante.nome_exibicao || participante.nome} itens={itens} racon={isRaconModel(tenant?.siteModel)} />;
+  return <>{visualizando && <FaixaVisualizador {...visualizando} />}<ComissoesMobile nome={participante.nome_exibicao || participante.nome} itens={itens} racon={isRaconModel(tenant?.siteModel)} voltarHref={inicio} somenteLeitura={Boolean(visualizando)} /></>;
 }
