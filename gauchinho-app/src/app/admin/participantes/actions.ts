@@ -671,4 +671,4 @@ export async function verificarDependenciasParticipanteAction(participanteId: st
   }
 }
 
-export async function habilitarAppConsultorAction(id: string, senha?: string) { try { const empresaId=await resolveEmpresaIdPadrao();await requireGestor(empresaId);await habilitarAppConsultor(empresaId,id,senha);revalidatePath("/erp/consultores");return {success:true}; }catch(e){return {success:false,error:e instanceof Error?e.message:"Erro ao habilitar acesso"};}}
+export async function habilitarAppConsultorAction(id: string, senha?: string, cpfInicial = false) { try { const empresaId=await resolveEmpresaIdPadrao();await requireGestor(empresaId);await habilitarAppConsultor(empresaId,id,cpfInicial?undefined:senha,{cpfInicial:cpfInicial===true});revalidatePath("/erp/consultores");return {success:true}; }catch(e){return {success:false,error:e instanceof Error?e.message:"Erro ao habilitar acesso"};}}

@@ -124,3 +124,16 @@ arquivo; **Escolher contatos** abre a agenda para seleção.
   em leitura, com escritas bloqueadas: nenhuma escrita tentada.
 - Não conferido no navegador: a sessão do localhost expirou. O seletor em
   aparelho Android real também não foi testado.
+
+### Acesso da equipe ao app com CPF
+
+- O login do app já aceita CPF para qualquer participante ativo com usuário e
+  vínculo ativos, inclusive equipe interna e master, com a senha do sistema.
+- Em **Senha e acesso ao app**, o gestor pode marcar **Usar o CPF como senha do
+  primeiro acesso**. A pessoa entra com CPF e CPF e é obrigada a criar a própria
+  senha (`exige_troca_senha`), pois a credencial também abre o ERP.
+- Contas `admin_empresa`/`super_admin` ou de outra empresa não aceitam essa
+  opção, nem quando pedida pelo superadmin: usam CPF e a senha atual.
+- Sem e-mail no cadastro, o login recebe a identidade técnica
+  `cpf-<cpf>@parceiro.gauchinho.local`; a senha é redefinida pelo gestor.
+- Nenhum acesso foi criado ou alterado em produção nesta entrega.
