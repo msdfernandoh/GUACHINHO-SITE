@@ -78,6 +78,7 @@ export type PainelFechamento = {
   bloqueios: string[];
   fechamentos: Array<{ id: string; periodo_inicio: string; periodo_fim: string; created_at: string; demonstrativo: FechamentoCalculado }>;
   simples: FechamentoSimplesEntrada;
+  impostos: { retido: number; pago: number; saldo: number; aPagarLancado: number; guias: Array<{ id: string; descricao: string; valor: number; vencimento: string; pagoEm: string }> };
   despesasSimples: Record<string, Array<{ id: string; descricao: string; fornecedor: string | null; valor: number; data: string; centro: string; quemPagou: string; imposto: boolean }>>;
 };
 
@@ -437,6 +438,15 @@ async function lerPainel(): Promise<PainelFechamento> {
     fechamentos: cortes,
     simples,
     despesasSimples,
+    impostos: {
+      retido: dadosSocios.reservaImpostosControle.retidoDeComissoes,
+      pago: dadosSocios.reservaImpostosControle.impostosPagosComReserva,
+      saldo: dadosSocios.reservaImpostosControle.saldoReserva,
+      aPagarLancado: dadosSocios.reservaImpostosControle.impostosLancadosAPagar,
+      guias: contasPagas.filter((conta) => conta.retirar_reserva_impostos)
+        .map((conta) => ({ id: conta.id, descricao: conta.descricao, valor: arredondar(numero(conta.valor)), vencimento: conta.vencimento, pagoEm: conta.pago_em! }))
+        .sort((a, b) => a.vencimento.localeCompare(b.vencimento)),
+    },
   };
 }
 

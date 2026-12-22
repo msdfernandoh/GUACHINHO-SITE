@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, ArrowDownCircle, ArrowUpCircle, ChevronDown, ListChecks, PiggyBank, Scale, Users } from "lucide-react";
+import { AlertTriangle, ArrowDownCircle, ArrowUpCircle, ChevronDown, Landmark, ListChecks, PiggyBank, Scale, Users } from "lucide-react";
 import { calcularFechamentoSimples, contasQuePodemFaltar, type ModoDivisao } from "@/lib/gestao/fechamento-simples";
 import type { PainelFechamento } from "./actions";
 
@@ -64,6 +64,33 @@ export function FechamentoSimplesPainel({ dados }: { dados: PainelFechamento }) 
           </div>
         </aside>
       )}
+
+      <div className="mt-4 rounded-2xl border-2 border-violet-200 bg-violet-50 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="flex items-center gap-2 font-black text-violet-900"><Landmark className="h-5 w-5" />Cofre dos impostos</p>
+          <p className="text-sm text-violet-900">Saldo guardado hoje: <span className={`text-2xl font-black ${dados.impostos.saldo < 0 ? "text-red-700" : "text-violet-800"}`}>{brl(dados.impostos.saldo)}</span></p>
+        </div>
+        <div className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
+          <div className="rounded-xl bg-white p-3"><p className="text-xs text-slate-600">Guardado dos repasses</p><p className="text-lg font-black text-slate-900">{brl(dados.impostos.retido)}</p></div>
+          <div className="rounded-xl bg-white p-3"><p className="text-xs text-slate-600">Já pago em guias ({dados.impostos.guias.length})</p><p className="text-lg font-black text-red-700">− {brl(dados.impostos.pago)}</p></div>
+          <div className="rounded-xl bg-white p-3"><p className="text-xs text-slate-600">Guias lançadas para pagar</p><p className="text-lg font-black text-slate-900">{brl(dados.impostos.aPagarLancado)}</p></div>
+        </div>
+        {dados.impostos.aPagarLancado > dados.impostos.saldo && (
+          <p className="mt-2 text-sm font-bold text-red-700">Atenção: as guias lançadas passam o que está guardado. Faltam {brl(dados.impostos.aPagarLancado - dados.impostos.saldo)}.</p>
+        )}
+        <details className="mt-2 text-sm">
+          <summary className="cursor-pointer font-bold text-violet-800">Ver guias pagas</summary>
+          <ul className="mt-1 divide-y divide-violet-100">
+            {dados.impostos.guias.map((guia) => (
+              <li key={guia.id} className="flex justify-between gap-3 py-1">
+                <span>{guia.descricao} · vencimento {guia.vencimento.slice(8, 10)}/{guia.vencimento.slice(5, 7)} · pago {guia.pagoEm.slice(8, 10)}/{guia.pagoEm.slice(5, 7)}</span>
+                <span className="font-bold">{brl(guia.valor)}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+        <p className="mt-2 text-xs text-violet-900">Este dinheiro fica na conta da empresa e não entra na divisão entre os sócios. Lance a guia do mês em Contas a pagar, marcando que sai da reserva de impostos.</p>
+      </div>
 
       <div className="mt-5">
         <p className="text-sm font-bold text-slate-700">1. Escolha o mês</p>
