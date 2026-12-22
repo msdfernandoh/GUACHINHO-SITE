@@ -135,6 +135,10 @@ export default async function AppIndicadorPage() {
           Minhas comissões
         </Link>}
       </div>
+      <Link href="/app-indicador/contatos" className="mt-3 flex items-center justify-between rounded-2xl border border-amber-400/40 p-5 font-black">
+        <span>Meus contatos<span className="mt-1 block text-xs font-semibold text-zinc-400">Traga contatos do celular e acompanhe quem entrou no funil</span></span>
+        <span className="text-amber-400">→</span>
+      </Link>
       {linkIndicacao && (
         <IndicadorLinkCard
           url={linkIndicacao}

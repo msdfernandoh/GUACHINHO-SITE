@@ -7,7 +7,8 @@ describe("paginação de Meus contatos", () => {
     const source = readFileSync(resolve(process.cwd(), "src/app/admin/contatos/page.tsx"), "utf8");
     expect(source).toContain("searchParams: Promise");
     expect(source).toContain("listMyContacts(filters)");
-    expect(source).toContain("listMyContactFilterOptions()");
+    expect(source).toContain("listMyContactFilterOptions(filters.dono)");
+    expect(source).toContain("listContactOwnerOptions()");
     expect(source).toContain("total={result.total}");
   });
 });
