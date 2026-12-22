@@ -21,7 +21,7 @@ describe("PDF consolidado do cliente", () => {
     const resposta = await GET(new Request("https://exemplo.test/api/erp/extrato-clientes/cliente/pdf"), {
       params: Promise.resolve({ id: "cliente" }),
     });
-    expect(resposta.headers.get("content-disposition")).toContain("extrato-cliente-de-teste-2026-11.pdf");
+    expect(resposta.headers.get("content-disposition")).toContain('filename="cliente-de-teste-11-2026.pdf"');
     expect(resposta.headers.get("content-type")).toBe("application/pdf");
     const dados = Buffer.from(await resposta.arrayBuffer());
     expect(dados.subarray(0, 5).toString()).toBe("%PDF-");

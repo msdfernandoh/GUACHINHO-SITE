@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calcularExtratoCota, distanciaParaCima, proximidadesCota, sorteiosExtrato, type CotaExtrato } from "./extrato-cliente";
+import { calcularExtratoCota, cotasDoExtrato, distanciaParaCima, nomeArquivoExtrato, proximidadesCota, sorteiosExtrato, type CotaExtrato } from "./extrato-cliente";
 
 const cota: CotaExtrato = {
   id: "c", numero_grupo: "1203", numero_cota: "0493", grupo_id: "g", valor_credito: 110000,
@@ -86,5 +86,23 @@ describe("distância até a cota sorteada pela Racon", () => {
   });
   it("não estima quando a assembleia não teve cota sorteada", () => {
     expect(sorteiosExtrato("0500", [sorteio("2026-03-12", [])], 3000)).toEqual([{ data: "2026-03-12", distancia: null, percentual: null }]);
+  });
+});
+
+describe("nome do arquivo e cota sem número", () => {
+  it("salva como nome-mes-ano, sem acentos e sem a palavra extrato", () => {
+    expect(nomeArquivoExtrato("José & Conceição LTDA.", "2026-12")).toBe("jose-conceicao-ltda-12-2026.pdf");
+    expect(nomeArquivoExtrato("  ", "2026-01")).toBe("cliente-01-2026.pdf");
+  });
+  it("mantém só cotas ativas e retira a cópia ativa de cota já contemplada", () => {
+    const c = (id: string, status: string, numero_cota: string | null) => ({ id, status, contemplada: status === "contemplada", grupo_id: "g", numero_cota });
+    expect(cotasDoExtrato([c("a", "ativa", "1"), c("b", "contemplada", "2"), c("c", "ativa", "2"), c("d", "cancelada", "3"), c("e", "ativa", null)])
+      .map((x) => x.id)).toEqual(["a", "e"]);
+  });
+  it("não falha quando a cota ainda não tem número", () => {
+    const resultado = { id: "a", grupo_id: "g", assembleia_numero: 1, assembleia_data: "2026-11-12", criado_em: "2026-11-12",
+      cotas: [{ cota: "0100-00", modalidade: "SORTEIO", percentual_lance: 0, situacao_cota: "ATIVA" }] };
+    const [a] = proximidadesCota({ ...cota, grupo_id: "g", numero_cota: null }, [resultado], 900, "2026-01-01", "2026-12-31");
+    expect(a).toMatchObject({ evento: null, percentual: null, sorteadasAtivas: ["0100-00"] });
   });
 });

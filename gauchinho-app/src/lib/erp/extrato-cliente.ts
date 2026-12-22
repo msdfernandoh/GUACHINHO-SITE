@@ -3,7 +3,7 @@ import { chaveRecusa, cotasUnicas, normalizarCotaContemplacao, resultadosVigente
 
 export type ReajusteExtrato = { data_iso: string; preco: number; tipo: string; variacao_percentual?: string };
 export type CotaExtrato = {
-  id: string; numero_grupo: string; numero_cota: string; grupo_id: string | null;
+  id: string; status: string; numero_grupo: string; numero_cota: string | null; grupo_id: string | null;
   valor_credito: number | null; parcela: number | null; prazo: number | null;
   contemplada: boolean; data_contemplacao: string | null;
   credito_atual_newcon: number | null; parcela_vigente_newcon: number | null;
@@ -11,6 +11,22 @@ export type CotaExtrato = {
   snapshot_cota: { historico_reajustes_newcon?: { registros?: ReajusteExtrato[] } };
   venda: { data_venda: string; cliente_id: string };
 };
+
+/**
+ * Só cota ativa e não contemplada entra no extrato. Lance não pago volta a "ativa" pela recusa e continua.
+ * Cadastro duplicado: se a mesma cota do cliente já tem registro contemplado, a cópia ativa também sai.
+ */
+export function cotasDoExtrato<T extends { status: string; contemplada: boolean | null; grupo_id: string | null; numero_cota: string | null }>(cotas: T[]) {
+  const chave = (c: T) => `${c.grupo_id}:${c.numero_cota}`;
+  const contempladas = new Set(cotas.filter((c) => c.status === "contemplada" && c.grupo_id && c.numero_cota).map(chave));
+  return cotas.filter((c) => c.status === "ativa" && !c.contemplada && !contempladas.has(chave(c)));
+}
+
+/** Nome do PDF entregue ao cliente: nome-mes-ano.pdf. */
+export function nomeArquivoExtrato(nome: string, mes: string) {
+  const base = nome.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase();
+  return `${base || "cliente"}-${mes.split("-").reverse().join("-")}.pdf`;
+}
 
 export const moedaExtrato = (valor: number | null) => valor === null ? "Não informado" : valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const arredondar = (valor: number) => Math.round(valor * 100) / 100;
@@ -76,8 +92,9 @@ export function distanciaParaCima(referencia: number, numero: number, capacidade
 export type EventoPropriaCota = { tipo: "contemplada" | "sem_pagamento"; modalidade: string } | null;
 
 export function proximidadesCota(cota: CotaExtrato, resultados: ResultadoAssembleia[], capacidade: number | null, inicio: string, fim: string, recusas: Set<string> = new Set()) {
-  const numero = Number.parseInt(cota.numero_cota, 10);
-  const propria = normalizarCotaContemplacao(cota.numero_cota);
+  const numero = Number.parseInt(cota.numero_cota ?? "", 10);
+  // Cota recém-vendida pode ainda não ter número: segue no extrato, sem comparação.
+  const propria = normalizarCotaContemplacao(cota.numero_cota ?? "");
   return resultadosVigentes(resultados).filter((a) => a.grupo_id === cota.grupo_id && a.assembleia_data >= inicio && a.assembleia_data <= fim &&
     (!cota.data_contemplacao || a.assembleia_data <= cota.data_contemplacao))
     .map((a) => {
@@ -90,8 +107,8 @@ export function proximidadesCota(cota: CotaExtrato, resultados: ResultadoAssembl
         ? (1 - melhor.distancia / capacidade) * 100 : null;
       // A própria cota no resultado: contemplada, ou contemplada por lance sem pagamento (desclassificada ou recusada).
       const minha = a.cotas.find((r) => normalizarCotaContemplacao(r.cota) === propria && (r.situacao_cota === "ATIVA" || r.situacao_cota === "DESCLASSIFICADA"));
-      const evento: EventoPropriaCota = !minha || !cota.grupo_id ? null : {
-        tipo: minha.situacao_cota === "DESCLASSIFICADA" || recusas.has(chaveRecusa(cota.grupo_id, cota.numero_cota, a.assembleia_data)) ? "sem_pagamento" : "contemplada",
+      const evento: EventoPropriaCota = !propria || !minha || !cota.grupo_id ? null : {
+        tipo: minha.situacao_cota === "DESCLASSIFICADA" || recusas.has(chaveRecusa(cota.grupo_id, propria, a.assembleia_data)) ? "sem_pagamento" : "contemplada",
         modalidade: minha.modalidade,
       };
       const cotasSorteadas = cotasUnicas(a.cotas.filter(r => r.modalidade.includes("SORTEIO")));

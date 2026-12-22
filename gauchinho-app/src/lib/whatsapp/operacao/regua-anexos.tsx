@@ -2,6 +2,7 @@ import "server-only";
 import { ImageResponse } from "next/og";
 import { obterExtratoCliente } from "@/lib/erp/extrato-cliente-dados";
 import { gerarPdfExtrato } from "@/lib/erp/extrato-cliente-documento";
+import { nomeArquivoExtrato } from "@/lib/erp/extrato-cliente";
 import type { Contexto } from "./acesso";
 import { type PublicoRegua } from "./regras";
 
@@ -29,8 +30,9 @@ export async function gerarAnexoRegua(
   if (publico === "extratos") {
     if (!destino.cliente_id) throw new Error("Cliente sem extrato vinculado.");
     const dados = await obterExtratoCliente(db, empresa, destino.cliente_id, "todos", String(destino.campos.competencia));
+    if (!dados.cotas.length) throw new Error("Cliente sem cota ativa para o extrato.");
     const pdf = await gerarPdfExtrato(dados);
-    return new File([new Uint8Array(pdf)], "extrato-" + dados.mes + ".pdf", { type: "application/pdf" });
+    return new File([new Uint8Array(pdf)], nomeArquivoExtrato(dados.cliente.nome, dados.mes), { type: "application/pdf" });
   }
   if (publico === "contemplacoes") {
     const { grupo, cota, credito } = destino.campos;

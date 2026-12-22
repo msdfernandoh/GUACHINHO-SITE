@@ -127,7 +127,10 @@ language sql stable security invoker set search_path=pg_catalog as $$
       and extract(day from r.hora_local)>=r.dia_mensal and cl.status='ativo'
       and exists (
         select 1 from public.vendas v join public.cotas_definitivas c on c.venda_id=v.id and c.empresa_id=v.empresa_id
-        where v.empresa_id=r.empresa_id and v.cliente_id=cl.id and v.status='confirmada' and c.status in ('ativa','contemplada')
+        where v.empresa_id=r.empresa_id and v.cliente_id=cl.id and v.status='confirmada' and c.status='ativa' and not coalesce(c.contemplada,false)
+          and not exists(select 1 from public.cotas_definitivas d join public.vendas dv on dv.id=d.venda_id
+          where d.empresa_id=c.empresa_id and dv.cliente_id=cl.id and dv.status<>'cancelada'
+          and d.grupo_id=c.grupo_id and d.numero_cota=c.numero_cota and d.status='contemplada')
           and (r.participante_id is null or coalesce(c.participante_comercial_id,v.participante_comercial_id,cl.participante_comercial_id)=r.participante_id))
       and not exists (
         select 1 from public.extratos_clientes_envios e where e.empresa_id=r.empresa_id and e.cliente_id=cl.id

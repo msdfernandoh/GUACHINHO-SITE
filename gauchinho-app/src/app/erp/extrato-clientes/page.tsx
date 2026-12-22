@@ -19,14 +19,16 @@ export default async function ExtratosPage({ searchParams }: { searchParams: Pro
     p_empresa_id: empresaAtiva.id, p_busca: busca, p_mes: fila ? mes : null, p_pagina: pagina,
   });
   if (error) throw new Error("Não foi possível carregar os extratos.");
-  const lista = data as { total: number; clientes: { id: string; nome: string; quantidade: number; cotas: string; reajustou: boolean }[] };
+  const lista = data as { total: number; ids: string[]; clientes: { id: string; nome: string; quantidade: number; cotas: string; reajustou: boolean }[] };
   const ids = lista.clientes.map((c) => c.id);
   const [envios, totalEnviados] = await Promise.all([
     ids.length ? db.from("extratos_clientes_envios").select("cliente_id,enviado_em").eq("empresa_id", empresaAtiva.id).eq("competencia", mes + "-01").in("cliente_id", ids) : Promise.resolve({ data: [], error: null }),
-    db.from("extratos_clientes_envios").select("cliente_id", { count: "exact", head: true }).eq("empresa_id", empresaAtiva.id).eq("competencia", mes + "-01"),
+    db.from("extratos_clientes_envios").select("cliente_id").eq("empresa_id", empresaAtiva.id).eq("competencia", mes + "-01"),
   ]);
   if (envios.error) throw new Error("Não foi possível consultar os envios.");
-  const enviadosMes = totalEnviados.count ?? 0;
+  // Conta só quem está no filtro: envios de clientes que saíram do extrato não reduzem os pendentes.
+  const noFiltro = new Set(lista.ids);
+  const enviadosMes = (totalEnviados.data ?? []).filter((e) => noFiltro.has(e.cliente_id)).length;
   const progresso = lista.total ? Math.min(100, Math.round((enviadosMes / lista.total) * 100)) : 0;
   const linkPagina = (n: number) => "?" + new URLSearchParams({ busca, mes, pagina: String(n), visao: fila ? "reajustes" : "todos" });
   const mesNome = new Date(mes + "-15T12:00:00Z").toLocaleDateString("pt-BR", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -37,13 +39,13 @@ export default async function ExtratosPage({ searchParams }: { searchParams: Pro
         <div>
           <p className="text-xs font-bold uppercase tracking-widest text-blue-700">Relacionamento com o cliente</p>
           <h1 className="text-3xl font-black">Extrato de Clientes</h1>
-          <p className="text-sm text-slate-500">Um PDF reúne todas as cotas de cada cliente. Copie a mensagem, baixe o PDF e envie pelo WhatsApp.</p>
+          <p className="text-sm text-slate-500">Um PDF reúne as cotas ativas de cada cliente. Contempladas e canceladas não entram. Copie a mensagem, baixe o PDF e envie pelo WhatsApp.</p>
         </div>
         {lista.total > 0 && <BaixarTodos key={[busca, mes, fila].join("|")} total={lista.total} busca={busca} mes={mes} mesNome={mesNome} somenteReajustes={fila} />}
       </header>
 
       <section className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-2xl border bg-white p-4"><p className="text-xs font-semibold uppercase text-slate-500">Clientes {fila ? "com reajuste" : "na carteira"}</p><p className="mt-1 text-2xl font-black">{lista.total}</p></div>
+        <div className="rounded-2xl border bg-white p-4"><p className="text-xs font-semibold uppercase text-slate-500">Clientes {fila ? "com reajuste" : "com cota ativa"}</p><p className="mt-1 text-2xl font-black">{lista.total}</p></div>
         <div className="rounded-2xl border bg-white p-4"><p className="text-xs font-semibold uppercase text-slate-500">Enviados em {mesNome}</p><p className="mt-1 text-2xl font-black text-emerald-700">{enviadosMes}</p></div>
         <div className="rounded-2xl border bg-white p-4">
           <p className="text-xs font-semibold uppercase text-slate-500">Pendentes</p><p className="mt-1 text-2xl font-black text-amber-600">{Math.max(0, lista.total - enviadosMes)}</p>
