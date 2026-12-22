@@ -82,7 +82,7 @@ export function ImportarContatos({
     ? "inline-flex items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 py-3 text-sm font-black text-zinc-950 disabled:opacity-50"
     : "inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-500 disabled:opacity-50";
   const botaoSecundario = variante === "app"
-    ? "inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-600 px-4 py-3 text-sm font-black text-zinc-100 disabled:opacity-50"
+    ? "inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-600 px-4 py-3 text-sm font-black text-white disabled:opacity-50"
     : "inline-flex items-center gap-2 rounded-lg border border-blue-400 px-4 py-2 text-sm font-semibold text-blue-200 hover:bg-blue-500/10 disabled:opacity-50";
 
   return (

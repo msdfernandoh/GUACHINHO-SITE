@@ -122,8 +122,13 @@ arquivo; **Escolher contatos** abre a agenda para seleção.
 
 - Páginas reais renderizadas para as 13 pessoas da equipe com dados de produção,
   em leitura, com escritas bloqueadas: nenhuma escrita tentada.
-- Não conferido no navegador: a sessão do localhost expirou. O seletor em
-  aparelho Android real também não foi testado.
+- Navegador (localhost, login do master, sem gravar): painel de consultores,
+  produtividade, visualizador, contatos em 375px com o seletor simulado e a
+  opção de CPF como senha.
+- `raconsinop.com.br` é site parceiro da empresa Gauchinho (mesmos usuários e
+  dados). As páginas foram renderizadas nesse contexto, com marca, tema e links
+  corretos; botões e avisos claros demais no tema Racon foram corrigidos.
+- Não testado: seletor em aparelho Android real.
 
 ### Acesso da equipe ao app com CPF
 
